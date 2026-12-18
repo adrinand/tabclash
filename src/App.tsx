@@ -36,14 +36,19 @@ export function AppLayout() {
           <Link to="/" className="text-lg font-semibold tracking-tight">
             Tabclash
           </Link>
-          <button
-            type="button"
-            disabled={signingOut}
-            onClick={() => void handleSignOut()}
-            className="text-sm text-slate-600 disabled:opacity-50"
-          >
-            {signingOut ? 'Signing out…' : 'Sign out'}
-          </button>
+          <div className="flex items-center gap-4">
+            <Link to="/profile" className="text-sm text-slate-600">
+              Profile
+            </Link>
+            <button
+              type="button"
+              disabled={signingOut}
+              onClick={() => void handleSignOut()}
+              className="text-sm text-slate-600 disabled:opacity-50"
+            >
+              {signingOut ? 'Signing out…' : 'Sign out'}
+            </button>
+          </div>
         </div>
         {signOutError ? (
           <p

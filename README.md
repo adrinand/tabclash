@@ -40,10 +40,11 @@ The Vite dev server serves the app and proxies `/api` to `VITE_API_URL` (default
 ## Project layout
 
 - `src/main.tsx` — app entry, wraps the router in `AuthProvider`.
-- `src/router.tsx` — routes: `/signin`, `/auth/callback/:provider`, `/auth/merge`, guarded `/` and `/onboarding`.
+- `src/router.tsx` — routes: `/signin`, `/auth/callback/:provider`, `/auth/merge`, guarded `/`, `/onboarding` and `/profile`.
 - `src/auth/` — `AuthContext` (session cookie via `GET /api/me`; pending merge token kept in memory only) and `RequireAuth` route guard.
-- `src/pages/` — sign-in, OAuth callback, merge confirmation, groups home and onboarding screens.
-- `src/api/client.ts` — thin `fetch` wrapper: sends credentials, unwraps the API contract's `{"error": {"code", "message"}}` envelope into an `ApiError`. Per-endpoint types are intentionally not defined yet.
+- `src/pages/` — sign-in, OAuth callback, merge confirmation, groups home, onboarding and profile screens.
+- `src/api/client.ts` — thin `fetch` wrapper: sends credentials, unwraps the API contract's `{"error": {"code", "message"}}` envelope into an `ApiError`.
+- `src/api/*.ts` — endpoint helpers and contract types.
 - `src/**/*.test.ts(x)` — Vitest tests, `src/test/setup.ts` loads jest-dom matchers.
 
 ## Contract rule

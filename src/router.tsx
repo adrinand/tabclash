@@ -5,6 +5,7 @@ import { AuthCallback } from './pages/AuthCallback'
 import { Home } from './pages/Home'
 import { MergeConfirm } from './pages/MergeConfirm'
 import { Onboarding } from './pages/Onboarding'
+import { Profile } from './pages/Profile'
 import { SignIn } from './pages/SignIn'
 
 export const routes = [
@@ -19,6 +20,7 @@ export const routes = [
         children: [
           { index: true, element: <Home /> },
           { path: 'onboarding', element: <Onboarding /> },
+          { path: 'profile', element: <Profile /> },
         ],
       },
     ],
