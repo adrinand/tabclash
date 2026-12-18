@@ -1,66 +1,14 @@
-import { StrictMode } from 'react'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { RouterProvider, createMemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { routes } from '../router'
-import { AuthProvider } from './AuthContext'
-
-const me = {
-  id: 'user-1',
-  name: 'Ana',
-  email: 'ana@example.com',
-  avatar: null,
-  identities: [{ provider: 'google' as const }],
-  leaderboard_opt_in: false,
-  general_board_status: 'eligible' as const,
-  is_platform_admin: false,
-}
-
-const groups = {
-  groups: [
-    {
-      id: 'group-1',
-      name: 'Demo Group',
-      description: '',
-      role: 'member' as const,
-    },
-  ],
-}
-
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  })
-}
-
-function unauthorized(): Response {
-  return json({ error: { code: 'unauthorized', message: 'No session' } }, 401)
-}
-
-type Handler = (url: string, init?: RequestInit) => Response | Promise<Response>
-
-function mockFetch(handler: Handler) {
-  const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
-    const url = typeof input === 'string' ? input : input.toString()
-    return handler(url, init)
-  })
-  vi.stubGlobal('fetch', fetchMock)
-  return fetchMock
-}
-
-function renderAt(initialEntry: string) {
-  const router = createMemoryRouter(routes, { initialEntries: [initialEntry] })
-  render(
-    <StrictMode>
-      <AuthProvider>
-        <RouterProvider router={router} />
-      </AuthProvider>
-    </StrictMode>,
-  )
-  return router
-}
+import {
+  groups,
+  json,
+  me,
+  mockFetch,
+  renderAt,
+  unauthorized,
+} from '../test/harness'
 
 afterEach(() => {
   cleanup()
@@ -191,11 +139,18 @@ describe('authentication flows', () => {
     expect(screen.getByText('Demo Group')).toBeInTheDocument()
   })
 
-  it('confirms a pending merge and signs the user in', async () => {
+  it('confirms a pending merge and shows the linked identities', async () => {
     const user = userEvent.setup()
     let signedIn = false
     const fetchMock = mockFetch((url, init) => {
-      if (url === '/api/me') return signedIn ? json(me) : unauthorized()
+      if (url === '/api/me') {
+        return signedIn
+          ? json({
+              ...me,
+              identities: [{ provider: 'google' }, { provider: 'slack' }],
+            })
+          : unauthorized()
+      }
       if (url.startsWith('/api/auth/google/callback')) {
         return json(
           { merge_token: 'merge-token-1', email: 'ana@example.com' },
@@ -206,7 +161,6 @@ describe('authentication flows', () => {
         signedIn = true
         return json({})
       }
-      if (url === '/api/groups') return json(groups)
       throw new Error(`unexpected request: ${url}`)
     })
 
@@ -221,7 +175,16 @@ describe('authentication flows', () => {
 
     await user.click(screen.getByRole('button', { name: 'Merge and sign in' }))
 
-    expect(await screen.findByText('Demo Group')).toBeInTheDocument()
+    expect(
+      await screen.findByText(
+        'Accounts merged. Both sign-in providers are now linked.',
+      ),
+    ).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/profile')
+    expect(screen.getByRole('heading', { name: 'Ana' })).toBeInTheDocument()
+    expect(screen.getByText('Google')).toBeInTheDocument()
+    expect(screen.getByText('Slack')).toBeInTheDocument()
+    expect(screen.queryByText('Link Slack')).not.toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/auth/merge/confirm',
       expect.objectContaining({

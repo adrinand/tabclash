@@ -35,7 +35,12 @@ export function MergeConfirm() {
       await confirmMerge(token)
       clearMerge()
       await refresh()
-      navigate('/', { replace: true })
+      navigate('/profile', {
+        replace: true,
+        state: {
+          notice: 'Accounts merged. Both sign-in providers are now linked.',
+        },
+      })
     } catch (caught) {
       clearMerge()
       setError(
