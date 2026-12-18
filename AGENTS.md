@@ -20,8 +20,18 @@ Use pnpm; Node 26 is pinned in `.nvmrc`.
 
 ## Layout
 
-- `src/main.tsx` — entry, mounts `RouterProvider`
-- `src/router.tsx` — routes
+- `src/main.tsx` — entry, wraps `RouterProvider` in `AuthProvider`
+- `src/router.tsx` — routes (public: `/signin`, `/auth/callback/:provider`, `/auth/merge`; guarded: `/`, `/onboarding`)
+- `src/auth/AuthContext.tsx` — session state from `GET /api/me`, in-memory pending merge token
+- `src/auth/RequireAuth.tsx` — redirects unauthenticated users to `/signin`
+- `src/pages/` — screen components
 - `src/api/client.ts` — fetch wrapper and `ApiError`
+- `src/api/*.ts` — endpoint helpers and contract types
 - `src/test/setup.ts` — test setup (jest-dom)
 - `scripts/ensure-pnpm.mjs` — preinstall guard against npm/yarn
+
+## Auth conventions
+
+- The session lives only in the `HttpOnly` cookie; never store session or merge tokens in `localStorage`/`sessionStorage` or URLs.
+- OIDC providers redirect to the web app at `/auth/callback/{provider}`; the callback page forwards `code` and `state` to `GET /api/auth/{provider}/callback`.
+- Unauthenticated users see only the sign-in screen; group data is never fetched before `GET /api/me` succeeds.

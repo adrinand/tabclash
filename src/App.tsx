@@ -1,10 +1,60 @@
-export function App() {
+import { useState } from 'react'
+import { Link, Outlet, useNavigate } from 'react-router'
+import { logout } from './api/account'
+import { ApiError } from './api/client'
+import { useAuth } from './auth/AuthContext'
+
+export function AppLayout() {
+  const { refresh } = useAuth()
+  const navigate = useNavigate()
+  const [signingOut, setSigningOut] = useState(false)
+  const [signOutError, setSignOutError] = useState<string | null>(null)
+
+  async function handleSignOut() {
+    setSigningOut(true)
+    setSignOutError(null)
+
+    try {
+      await logout()
+      await refresh()
+      navigate('/signin', { replace: true })
+    } catch (caught) {
+      setSignOutError(
+        caught instanceof ApiError
+          ? caught.message
+          : 'Could not sign out. Try again.',
+      )
+    } finally {
+      setSigningOut(false)
+    }
+  }
+
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-2 px-4">
-      <h1 className="text-2xl font-semibold tracking-tight">Tabclash</h1>
-      <p className="text-sm text-slate-500">
-        Log matches, verify results, track ratings.
-      </p>
-    </main>
+    <div className="min-h-dvh bg-slate-50">
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-md items-center justify-between px-4 py-3">
+          <Link to="/" className="text-lg font-semibold tracking-tight">
+            Tabclash
+          </Link>
+          <button
+            type="button"
+            disabled={signingOut}
+            onClick={() => void handleSignOut()}
+            className="text-sm text-slate-600 disabled:opacity-50"
+          >
+            {signingOut ? 'Signing out…' : 'Sign out'}
+          </button>
+        </div>
+        {signOutError ? (
+          <p
+            role="alert"
+            className="mx-auto max-w-md px-4 pb-2 text-right text-xs text-red-600"
+          >
+            {signOutError}
+          </p>
+        ) : null}
+      </header>
+      <Outlet />
+    </div>
   )
 }
