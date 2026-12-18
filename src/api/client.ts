@@ -45,10 +45,15 @@ function assertRelativeApiPath(path: string): void {
   }
 }
 
-export async function apiRequest(
+export interface ApiResponse {
+  status: number
+  body: unknown
+}
+
+export async function apiRequestDetailed(
   path: string,
   init: RequestInit = {},
-): Promise<unknown> {
+): Promise<ApiResponse> {
   assertRelativeApiPath(path)
 
   const headers = new Headers(init.headers)
@@ -68,17 +73,17 @@ export async function apiRequest(
   }
 
   if (response.status === 204) {
-    return null
+    return { status: response.status, body: null }
   }
 
   const text = await response.text()
 
   if (!text) {
-    return null
+    return { status: response.status, body: null }
   }
 
   try {
-    return JSON.parse(text) as unknown
+    return { status: response.status, body: JSON.parse(text) as unknown }
   } catch {
     throw new ApiError(
       'invalid_response',
@@ -86,4 +91,12 @@ export async function apiRequest(
       response.status,
     )
   }
+}
+
+export async function apiRequest(
+  path: string,
+  init: RequestInit = {},
+): Promise<unknown> {
+  const { body } = await apiRequestDetailed(path, init)
+  return body
 }

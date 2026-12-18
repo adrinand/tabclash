@@ -1,0 +1,120 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Navigate } from 'react-router'
+import { ApiError } from '../api/client'
+import { listGroups } from '../api/groups'
+import type { GroupSummary } from '../api/types'
+import { useAuth } from '../auth/AuthContext'
+
+type LoadState =
+  | { status: 'loading' }
+  | { status: 'loaded'; groups: GroupSummary[] }
+  | { status: 'error'; message: string }
+
+export function Home() {
+  const { refresh } = useAuth()
+  const [state, setState] = useState<LoadState>({ status: 'loading' })
+
+  const applyLoaded = useCallback((groups: GroupSummary[]) => {
+    setState({ status: 'loaded', groups })
+  }, [])
+
+  const applyFailed = useCallback((caught: unknown) => {
+    setState({
+      status: 'error',
+      message:
+        caught instanceof Error
+          ? caught.message
+          : 'Could not load your groups.',
+    })
+  }, [])
+
+  const load = useCallback(async () => {
+    try {
+      applyLoaded(await listGroups())
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) {
+        await refresh()
+        return
+      }
+
+      applyFailed(caught)
+    }
+  }, [applyFailed, applyLoaded, refresh])
+
+  useEffect(() => {
+    let active = true
+
+    listGroups().then(
+      (groups) => {
+        if (active) applyLoaded(groups)
+      },
+      (caught: unknown) => {
+        if (!active) return
+
+        if (caught instanceof ApiError && caught.status === 401) {
+          void refresh()
+          return
+        }
+
+        applyFailed(caught)
+      },
+    )
+
+    return () => {
+      active = false
+    }
+  }, [applyFailed, applyLoaded, refresh])
+
+  function retry() {
+    setState({ status: 'loading' })
+    void load()
+  }
+
+  if (state.status === 'loading') {
+    return (
+      <main className="mx-auto max-w-md px-4 py-8">
+        <p role="status" className="text-sm text-slate-500">
+          Loading your groups…
+        </p>
+      </main>
+    )
+  }
+
+  if (state.status === 'error') {
+    return (
+      <main className="mx-auto flex max-w-md flex-col items-start gap-3 px-4 py-8">
+        <p role="alert" className="text-sm text-red-600">
+          {state.message}
+        </p>
+        <button
+          type="button"
+          onClick={() => retry()}
+          className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white"
+        >
+          Try again
+        </button>
+      </main>
+    )
+  }
+
+  if (state.groups.length === 0) {
+    return <Navigate to="/onboarding" replace />
+  }
+
+  return (
+    <main className="mx-auto max-w-md space-y-4 px-4 py-6">
+      <h1 className="text-xl font-semibold tracking-tight">Your groups</h1>
+      <ul className="space-y-2">
+        {state.groups.map((group) => (
+          <li
+            key={group.id}
+            className="rounded-lg border border-slate-200 bg-white px-4 py-3"
+          >
+            <p className="font-medium text-slate-900">{group.name}</p>
+            <p className="text-sm text-slate-500 capitalize">{group.role}</p>
+          </li>
+        ))}
+      </ul>
+    </main>
+  )
+}
