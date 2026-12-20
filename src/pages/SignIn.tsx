@@ -42,9 +42,10 @@ function safeRedirectTarget(from: string | undefined): string {
 }
 
 export function SignIn() {
-  const { status, error } = useAuth()
+  const { status, error, notice } = useAuth()
   const location = useLocation()
   const state = (location.state ?? {}) as SignInLocationState
+  const shownNotice = state.notice ?? notice
 
   if (status === 'loading') {
     return (
@@ -69,12 +70,12 @@ export function SignIn() {
         </p>
       </header>
 
-      {state.notice ? (
+      {shownNotice ? (
         <p
           role="status"
           className="rounded-lg bg-slate-100 px-3 py-2 text-center text-sm text-slate-700"
         >
-          {state.notice}
+          {shownNotice}
         </p>
       ) : null}
 

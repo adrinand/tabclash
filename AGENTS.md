@@ -21,13 +21,14 @@ Use pnpm; Node 26 is pinned in `.nvmrc`.
 ## Layout
 
 - `src/main.tsx` — entry, wraps `RouterProvider` in `AuthProvider`
-- `src/router.tsx` — routes (public: `/signin`, `/auth/callback/:provider`, `/auth/merge`; guarded: `/`, `/onboarding`)
-- `src/auth/AuthContext.tsx` — session state from `GET /api/me`, in-memory pending merge token
+- `src/router.tsx` — routes (public: `/signin`, `/auth/callback/:provider`, `/auth/merge`; guarded: `/`, `/onboarding`, `/profile`)
+- `src/auth/AuthContext.tsx` — session state from `GET /api/me`, in-memory pending merge token, sign-out notices
 - `src/auth/RequireAuth.tsx` — redirects unauthenticated users to `/signin`
 - `src/pages/` — screen components
 - `src/api/client.ts` — fetch wrapper and `ApiError`
 - `src/api/*.ts` — endpoint helpers and contract types
 - `src/test/setup.ts` — test setup (jest-dom)
+- `src/test/harness.tsx` — shared router test harness and fixtures
 - `scripts/ensure-pnpm.mjs` — preinstall guard against npm/yarn
 
 ## Auth conventions

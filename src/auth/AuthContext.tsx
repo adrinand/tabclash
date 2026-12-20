@@ -24,8 +24,11 @@ interface AuthContextValue {
   status: AuthStatus
   me: Me | null
   error: string | null
+  notice: string | null
   pendingMerge: PendingMerge | null
   refresh: () => Promise<void>
+  updateMe: (me: Me) => void
+  clearSession: (notice?: string) => void
   startMerge: (merge: PendingMerge) => void
   clearMerge: () => void
 }
@@ -36,30 +39,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>('loading')
   const [me, setMe] = useState<Me | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   const [pendingMerge, setPendingMerge] = useState<PendingMerge | null>(null)
   const requestSeq = useRef(0)
+  const statusRef = useRef<AuthStatus>('loading')
 
-  const applyLoaded = useCallback((nextMe: Me) => {
-    setMe(nextMe)
-    setError(null)
-    setStatus('authenticated')
+  const changeStatus = useCallback((next: AuthStatus) => {
+    statusRef.current = next
+    setStatus(next)
   }, [])
 
-  const applyFailed = useCallback((caught: unknown) => {
-    setMe(null)
+  const applyLoaded = useCallback(
+    (nextMe: Me) => {
+      setMe(nextMe)
+      setError(null)
+      setNotice(null)
+      changeStatus('authenticated')
+    },
+    [changeStatus],
+  )
 
-    if (caught instanceof ApiError && caught.status === 401) {
-      setStatus('unauthenticated')
-      return
-    }
+  const applyFailed = useCallback(
+    (caught: unknown) => {
+      setMe(null)
 
-    setError(
-      caught instanceof Error
-        ? caught.message
-        : 'Could not check your session.',
-    )
-    setStatus('error')
-  }, [])
+      if (caught instanceof ApiError && caught.status === 401) {
+        changeStatus('unauthenticated')
+        return
+      }
+
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : 'Could not check your session.',
+      )
+      changeStatus('error')
+    },
+    [changeStatus],
+  )
 
   const loadMe = useCallback(async () => {
     const seq = ++requestSeq.current
@@ -78,10 +95,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [applyFailed, applyLoaded])
 
   const refresh = useCallback(async () => {
-    setStatus('loading')
+    changeStatus('loading')
     setError(null)
     await loadMe()
-  }, [loadMe])
+  }, [changeStatus, loadMe])
 
   useEffect(() => {
     let active = true
@@ -109,17 +126,55 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setPendingMerge(null)
   }, [])
 
+  const updateMe = useCallback(
+    (nextMe: Me) => {
+      if (statusRef.current !== 'authenticated') {
+        return
+      }
+
+      requestSeq.current += 1
+      applyLoaded(nextMe)
+    },
+    [applyLoaded],
+  )
+
+  const clearSession = useCallback(
+    (nextNotice?: string) => {
+      requestSeq.current += 1
+      setMe(null)
+      setError(null)
+      setPendingMerge(null)
+      changeStatus('unauthenticated')
+      setNotice(nextNotice ?? null)
+    },
+    [changeStatus],
+  )
+
   const value = useMemo<AuthContextValue>(
     () => ({
       status,
       me,
       error,
+      notice,
       pendingMerge,
       refresh,
+      updateMe,
+      clearSession,
       startMerge,
       clearMerge,
     }),
-    [status, me, error, pendingMerge, refresh, startMerge, clearMerge],
+    [
+      status,
+      me,
+      error,
+      notice,
+      pendingMerge,
+      refresh,
+      updateMe,
+      clearSession,
+      startMerge,
+      clearMerge,
+    ],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
