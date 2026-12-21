@@ -3,6 +3,7 @@ import { Navigate } from 'react-router'
 import { ApiError } from '../api/client'
 import { listGroups } from '../api/groups'
 import { useAuth } from '../auth/AuthContext'
+import { CreateGroupForm } from '../components/CreateGroupForm'
 
 type State =
   | { status: 'loading' }
@@ -88,7 +89,7 @@ export function Onboarding() {
         <button
           type="button"
           onClick={() => retry()}
-          className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white"
+          className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors enabled:hover:bg-slate-800 disabled:opacity-50"
         >
           Try again
         </button>
@@ -101,13 +102,22 @@ export function Onboarding() {
   }
 
   return (
-    <main className="mx-auto max-w-md space-y-3 px-4 py-8">
-      <h1 className="text-xl font-semibold tracking-tight">
-        Welcome{me?.name ? `, ${me.name}` : ''}
-      </h1>
-      <p className="text-sm text-slate-600">
-        You are not in a group yet. Create a group or join one with an invite
-        link — group onboarding is coming next.
+    <main className="mx-auto max-w-md space-y-6 px-4 py-8">
+      <header className="space-y-2">
+        <h1 className="text-xl font-semibold tracking-tight">
+          Welcome{me?.name ? `, ${me.name}` : ''}
+        </h1>
+        <p className="text-sm text-slate-600">
+          You are not in a group yet. Answer two quick questions to create one,
+          or open an invite link a teammate shared with you.
+        </p>
+      </header>
+
+      <CreateGroupForm />
+
+      <p className="text-xs text-slate-500">
+        Have an invite link? Open it in your browser while signed in to join the
+        group.
       </p>
     </main>
   )

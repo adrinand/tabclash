@@ -1,44 +1,16 @@
+import { useEffect } from 'react'
 import { Navigate, useLocation } from 'react-router'
 import { startUrl } from '../api/auth'
 import { useAuth } from '../auth/AuthContext'
+import {
+  clearRedirect,
+  rememberRedirect,
+  safeRedirectTarget,
+} from '../auth/redirect'
 
 interface SignInLocationState {
   from?: string
   notice?: string
-}
-
-function hasControlCharacters(value: string): boolean {
-  for (let index = 0; index < value.length; index += 1) {
-    if (value.charCodeAt(index) < 0x20) {
-      return true
-    }
-  }
-
-  return false
-}
-
-function safeRedirectTarget(from: string | undefined): string {
-  if (
-    !from ||
-    !from.startsWith('/') ||
-    from.startsWith('//') ||
-    from.includes('\\') ||
-    hasControlCharacters(from)
-  ) {
-    return '/'
-  }
-
-  const url = new URL(from, window.location.origin)
-
-  if (url.origin !== window.location.origin) {
-    return '/'
-  }
-
-  if (url.pathname.startsWith('/signin') || url.pathname.startsWith('/auth/')) {
-    return '/'
-  }
-
-  return `${url.pathname}${url.search}${url.hash}`
 }
 
 export function SignIn() {
@@ -46,6 +18,26 @@ export function SignIn() {
   const location = useLocation()
   const state = (location.state ?? {}) as SignInLocationState
   const shownNotice = state.notice ?? notice
+  const from = state.from
+  // Only invite links need to survive the OIDC round-trip; normal routes keep
+  // using router state and leave storage untouched.
+  const invitePath =
+    typeof from === 'string' && from.startsWith('/join/') ? from : null
+
+  useEffect(() => {
+    if (status === 'loading') {
+      return
+    }
+
+    if (status === 'unauthenticated' && invitePath) {
+      rememberRedirect(invitePath)
+      return
+    }
+
+    // Reaching the sign-in screen any other way abandons any earlier invite
+    // flow, so drop its remembered path instead of replaying it later.
+    clearRedirect()
+  }, [invitePath, status])
 
   if (status === 'loading') {
     return (
@@ -58,7 +50,7 @@ export function SignIn() {
   }
 
   if (status === 'authenticated') {
-    return <Navigate to={safeRedirectTarget(state.from)} replace />
+    return <Navigate to={safeRedirectTarget(from)} replace />
   }
 
   return (
@@ -94,13 +86,13 @@ export function SignIn() {
         </h2>
         <a
           href={startUrl('google')}
-          className="block rounded-lg border border-slate-300 bg-white px-4 py-3 text-center text-sm font-medium text-slate-900"
+          className="block rounded-lg border border-slate-300 bg-white px-4 py-3 text-center text-sm font-medium text-slate-900 transition-colors hover:border-slate-400 hover:bg-slate-50"
         >
           Continue with Google
         </a>
         <a
           href={startUrl('slack')}
-          className="block rounded-lg border border-slate-300 bg-white px-4 py-3 text-center text-sm font-medium text-slate-900"
+          className="block rounded-lg border border-slate-300 bg-white px-4 py-3 text-center text-sm font-medium text-slate-900 transition-colors hover:border-slate-400 hover:bg-slate-50"
         >
           Continue with Slack
         </a>

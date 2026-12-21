@@ -3,6 +3,7 @@ import { Link, Outlet, useNavigate } from 'react-router'
 import { logout } from './api/account'
 import { ApiError } from './api/client'
 import { useAuth } from './auth/AuthContext'
+import { clearRedirect } from './auth/redirect'
 
 export function AppLayout() {
   const { refresh } = useAuth()
@@ -16,6 +17,7 @@ export function AppLayout() {
 
     try {
       await logout()
+      clearRedirect()
       await refresh()
       navigate('/signin', { replace: true })
     } catch (caught) {
@@ -44,7 +46,7 @@ export function AppLayout() {
               type="button"
               disabled={signingOut}
               onClick={() => void handleSignOut()}
-              className="text-sm text-slate-600 disabled:opacity-50"
+              className="text-sm text-slate-600 transition-colors enabled:hover:text-slate-900 disabled:opacity-50"
             >
               {signingOut ? 'Signing out…' : 'Sign out'}
             </button>

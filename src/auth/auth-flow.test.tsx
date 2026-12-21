@@ -54,6 +54,10 @@ describe('authentication flows', () => {
     expect(
       screen.getByRole('heading', { name: 'Your groups' }),
     ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Create group' })).toHaveAttribute(
+      'href',
+      '/groups/new',
+    )
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
   })
 
@@ -285,7 +289,41 @@ describe('authentication flows', () => {
     expect(fetchMock.mock.calls.every(([url]) => url === '/api/me')).toBe(true)
   })
 
-  it('shows a rate-limit error from the callback', async () => {
+  it('clears a stale invite link when starting a normal sign-in', async () => {
+    sessionStorage.setItem('tabclash:redirect', '/join/tok-1')
+    mockFetch((url) => {
+      if (url === '/api/me') return unauthorized()
+      throw new Error(`unexpected request: ${url}`)
+    })
+
+    renderAt('/signin')
+
+    expect(
+      await screen.findByRole('heading', { name: 'Tabclash' }),
+    ).toBeInTheDocument()
+    expect(sessionStorage.length).toBe(0)
+  })
+
+  it('clears a remembered invite link when sign-in is cancelled', async () => {
+    sessionStorage.setItem('tabclash:redirect', '/join/tok-1')
+    mockFetch((url) => {
+      if (url === '/api/me') return unauthorized()
+      throw new Error(`unexpected request: ${url}`)
+    })
+
+    renderAt('/auth/callback/google?error=access_denied')
+
+    expect(
+      await screen.findByText(
+        'Sign-in was cancelled before it finished. Try again.',
+      ),
+    ).toBeInTheDocument()
+    expect(sessionStorage.length).toBe(0)
+  })
+
+  it('preserves a remembered invite link after a rate-limit callback error', async () => {
+    const user = userEvent.setup()
+    sessionStorage.setItem('tabclash:redirect', '/join/tok-1')
     mockFetch((url) => {
       if (url === '/api/me') return unauthorized()
       if (url.startsWith('/api/auth/google/callback')) {
@@ -302,6 +340,13 @@ describe('authentication flows', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Too many sign-in attempts. Wait a moment and try again.',
     )
+    expect(sessionStorage.getItem('tabclash:redirect')).toBe('/join/tok-1')
+
+    await user.click(screen.getByRole('link', { name: 'Back to sign in' }))
+    expect(
+      await screen.findByRole('heading', { name: 'Tabclash' }),
+    ).toBeInTheDocument()
+    expect(sessionStorage.getItem('tabclash:redirect')).toBe('/join/tok-1')
   })
 
   it('guards the onboarding route for unauthenticated users', async () => {
@@ -336,6 +381,7 @@ describe('authentication flows', () => {
   it('signs the user out and returns to the sign-in screen', async () => {
     const user = userEvent.setup()
     let signedIn = true
+    sessionStorage.setItem('tabclash:redirect', '/join/tok-1')
     mockFetch((url, init) => {
       if (url === '/api/me') return signedIn ? json(me) : unauthorized()
       if (url === '/api/groups') return json(groups)
@@ -353,6 +399,7 @@ describe('authentication flows', () => {
     expect(
       await screen.findByRole('link', { name: 'Continue with Google' }),
     ).toBeInTheDocument()
+    expect(sessionStorage.length).toBe(0)
   })
 
   it('keeps the user signed in and shows an error when sign-out fails', async () => {

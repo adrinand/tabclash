@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate } from 'react-router'
 import { confirmMerge, declineMerge } from '../api/auth'
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
+import { clearRedirect, consumeRedirect } from '../auth/redirect'
 
 export function MergeConfirm() {
   const { pendingMerge, clearMerge, refresh } = useAuth()
@@ -35,6 +36,13 @@ export function MergeConfirm() {
       await confirmMerge(token)
       clearMerge()
       await refresh()
+      const target = consumeRedirect()
+
+      if (target) {
+        navigate(target, { replace: true })
+        return
+      }
+
       navigate('/profile', {
         replace: true,
         state: {
@@ -59,6 +67,7 @@ export function MergeConfirm() {
     try {
       await declineMerge(token)
       clearMerge()
+      clearRedirect()
       navigate('/signin', {
         replace: true,
         state: {
@@ -100,7 +109,7 @@ export function MergeConfirm() {
           type="button"
           disabled={submitting !== null}
           onClick={() => void handleConfirm()}
-          className="block w-full rounded-lg bg-slate-900 px-4 py-3 text-sm font-medium text-white disabled:opacity-50"
+          className="block w-full rounded-lg bg-slate-900 px-4 py-3 text-sm font-medium text-white transition-colors enabled:hover:bg-slate-800 disabled:opacity-50"
         >
           {submitting === 'confirm' ? 'Merging…' : 'Merge and sign in'}
         </button>
@@ -108,7 +117,7 @@ export function MergeConfirm() {
           type="button"
           disabled={submitting !== null}
           onClick={() => void handleDecline()}
-          className="block w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm font-medium text-slate-900 disabled:opacity-50"
+          className="block w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50 disabled:opacity-50"
         >
           {submitting === 'decline' ? 'Cancelling…' : 'Cancel sign-in'}
         </button>
@@ -124,7 +133,7 @@ export function MergeConfirm() {
           to="/signin"
           replace
           onClick={() => clearMerge()}
-          className="text-center text-sm underline"
+          className="text-center text-sm underline transition-colors hover:text-slate-900"
         >
           Back to sign in
         </Link>

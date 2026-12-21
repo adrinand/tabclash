@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Navigate } from 'react-router'
+import { Link, Navigate } from 'react-router'
 import { ApiError } from '../api/client'
 import { listGroups } from '../api/groups'
 import type { GroupSummary } from '../api/types'
@@ -89,7 +89,7 @@ export function Home() {
         <button
           type="button"
           onClick={() => retry()}
-          className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white"
+          className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors enabled:hover:bg-slate-800 disabled:opacity-50"
         >
           Try again
         </button>
@@ -103,15 +103,28 @@ export function Home() {
 
   return (
     <main className="mx-auto max-w-md space-y-4 px-4 py-6">
-      <h1 className="text-xl font-semibold tracking-tight">Your groups</h1>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-xl font-semibold tracking-tight">Your groups</h1>
+        <Link
+          to="/groups/new"
+          className="rounded-lg bg-slate-900 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-slate-800"
+        >
+          Create group
+        </Link>
+      </div>
       <ul className="space-y-2">
         {state.groups.map((group) => (
-          <li
-            key={group.id}
-            className="rounded-lg border border-slate-200 bg-white px-4 py-3"
-          >
-            <p className="font-medium text-slate-900">{group.name}</p>
-            <p className="text-sm text-slate-500 capitalize">{group.role}</p>
+          <li key={group.id}>
+            <Link
+              to={`/groups/${group.id}`}
+              className="block rounded-lg border border-slate-200 bg-white px-4 py-3 transition-colors hover:border-slate-300 hover:bg-slate-50"
+            >
+              <p className="font-medium text-slate-900">{group.name}</p>
+              {group.description ? (
+                <p className="text-sm text-slate-600">{group.description}</p>
+              ) : null}
+              <p className="text-sm text-slate-500 capitalize">{group.role}</p>
+            </Link>
           </li>
         ))}
       </ul>
