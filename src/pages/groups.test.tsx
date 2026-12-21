@@ -146,6 +146,67 @@ describe('group onboarding', () => {
     ).toHaveAttribute('href', '/groups/group-2/settings')
   })
 
+  it('lets a user with existing groups create another group', async () => {
+    const user = userEvent.setup()
+    let posted: unknown = null
+    let patched: unknown = null
+    const existing = {
+      id: 'group-1',
+      name: 'Demo Group',
+      description: 'Friday nights',
+      role: 'owner',
+    }
+    const created = groupDetail({
+      id: 'group-4',
+      name: 'Second Group',
+      description: '',
+      role: 'owner',
+    })
+
+    mockFetch((url, init) => {
+      if (url === '/api/me') return json(baseMe)
+      if (url === '/api/groups' && init?.method === 'POST') {
+        posted = jsonBody(init)
+        return json(created, 201)
+      }
+      if (url === '/api/groups/group-4' && init?.method === 'PATCH') {
+        patched = jsonBody(init)
+        return json(created)
+      }
+      if (url === '/api/groups') return json({ groups: [existing] })
+      if (url === '/api/groups/group-4') return json(created)
+      throw new Error(`unexpected request: ${url}`)
+    })
+
+    renderAt('/')
+
+    expect(await screen.findByText('Demo Group')).toBeInTheDocument()
+    await user.click(screen.getByRole('link', { name: 'Create group' }))
+
+    expect(
+      await screen.findByRole('heading', { name: 'Create a group' }),
+    ).toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('Group name'), 'Second Group')
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    await user.click(screen.getByRole('button', { name: 'Create group' }))
+
+    expect(
+      await screen.findByRole('heading', { name: 'Second Group' }),
+    ).toBeInTheDocument()
+    expect(posted).toEqual({ name: 'Second Group', description: '' })
+    expect(patched).toEqual({
+      name: 'Second Group',
+      description: '',
+      settings: {
+        sports: {
+          foosball: { enabled: true, best_of: 'any' },
+          table_tennis: { enabled: true, best_of: 'any' },
+        },
+      },
+    })
+  })
+
   it('validates the group name before continuing', async () => {
     const user = userEvent.setup()
     const fetchMock = mockFetch((url) => {

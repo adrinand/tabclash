@@ -103,7 +103,15 @@ export function Home() {
 
   return (
     <main className="mx-auto max-w-md space-y-4 px-4 py-6">
-      <h1 className="text-xl font-semibold tracking-tight">Your groups</h1>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-xl font-semibold tracking-tight">Your groups</h1>
+        <Link
+          to="/groups/new"
+          className="rounded-lg bg-slate-900 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-slate-800"
+        >
+          Create group
+        </Link>
+      </div>
       <ul className="space-y-2">
         {state.groups.map((group) => (
           <li key={group.id}>

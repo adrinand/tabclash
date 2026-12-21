@@ -2,6 +2,7 @@ import { createBrowserRouter, Navigate } from 'react-router'
 import { AppLayout } from './App'
 import { RequireAuth } from './auth/RequireAuth'
 import { AuthCallback } from './pages/AuthCallback'
+import { CreateGroup } from './pages/CreateGroup'
 import { GroupMembers } from './pages/GroupMembers'
 import { GroupPage } from './pages/GroupPage'
 import { GroupSettings } from './pages/GroupSettings'
@@ -24,6 +25,7 @@ export const routes = [
         children: [
           { index: true, element: <Home /> },
           { path: 'onboarding', element: <Onboarding /> },
+          { path: 'groups/new', element: <CreateGroup /> },
           { path: 'profile', element: <Profile /> },
           { path: 'groups/:id', element: <GroupPage /> },
           { path: 'groups/:id/members', element: <GroupMembers /> },

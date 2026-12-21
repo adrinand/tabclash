@@ -54,6 +54,10 @@ describe('authentication flows', () => {
     expect(
       screen.getByRole('heading', { name: 'Your groups' }),
     ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Create group' })).toHaveAttribute(
+      'href',
+      '/groups/new',
+    )
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
   })
 
