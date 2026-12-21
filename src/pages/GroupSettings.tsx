@@ -1,0 +1,868 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { Link, Navigate, useNavigate, useParams } from 'react-router'
+import { ApiError } from '../api/client'
+import {
+  createInvite,
+  deleteGroup,
+  disableInvite,
+  getGroup,
+  listMembers,
+  transferOwnership,
+  updateGroup,
+} from '../api/groups'
+import type {
+  BestOf,
+  GroupDetail,
+  GroupMember,
+  InvitePolicy,
+  MatchCreationPolicy,
+  Sport,
+  SportSettings,
+} from '../api/types'
+import { useAuth } from '../auth/AuthContext'
+
+const SPORTS: Sport[] = ['foosball', 'table_tennis']
+
+const SPORT_LABELS: Record<Sport, string> = {
+  foosball: 'Foosball',
+  table_tennis: 'Table tennis',
+}
+
+const BEST_OF_OPTIONS: Record<Sport, BestOf[]> = {
+  foosball: ['any', 1, 3, 5, 7, 9],
+  table_tennis: ['any', 1, 3, 5, 7, 9, 11],
+}
+
+const MATCH_CREATION_LABELS: Record<MatchCreationPolicy, string> = {
+  members: 'Any member',
+  participants_only: 'Only match participants',
+}
+
+const INVITE_POLICY_LABELS: Record<InvitePolicy, string> = {
+  admins: 'Admins and owners only',
+  members: 'All members',
+}
+
+type State =
+  | { status: 'loading' }
+  | { status: 'loaded'; group: GroupDetail; members: GroupMember[] }
+  | { status: 'error'; message: string }
+
+function canManage(group: GroupDetail): boolean {
+  return group.role === 'owner' || group.role === 'admin'
+}
+
+function inviteLink(token: string): string {
+  return `${window.location.origin}/join/${token}`
+}
+
+export function GroupSettings() {
+  const { id = '' } = useParams()
+  const { refresh } = useAuth()
+  const [state, setState] = useState<State>({ status: 'loading' })
+
+  const reload = useCallback(async () => {
+    try {
+      const [group, members] = await Promise.all([
+        getGroup(id),
+        listMembers(id),
+      ])
+      setState({ status: 'loaded', group, members })
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) {
+        await refresh()
+        return
+      }
+
+      setState({
+        status: 'error',
+        message:
+          caught instanceof ApiError && caught.status === 404
+            ? "This group doesn't exist, or you're not a member."
+            : caught instanceof Error
+              ? caught.message
+              : 'Could not load the group settings.',
+      })
+    }
+  }, [id, refresh])
+
+  useEffect(() => {
+    let active = true
+
+    Promise.all([getGroup(id), listMembers(id)]).then(
+      ([group, members]) => {
+        if (active) {
+          setState({ status: 'loaded', group, members })
+        }
+      },
+      (caught: unknown) => {
+        if (!active) return
+
+        if (caught instanceof ApiError && caught.status === 401) {
+          void refresh()
+          return
+        }
+
+        setState({
+          status: 'error',
+          message:
+            caught instanceof ApiError && caught.status === 404
+              ? "This group doesn't exist, or you're not a member."
+              : caught instanceof Error
+                ? caught.message
+                : 'Could not load the group settings.',
+        })
+      },
+    )
+
+    return () => {
+      active = false
+    }
+  }, [id, refresh])
+
+  if (state.status === 'loading') {
+    return (
+      <main className="mx-auto max-w-md px-4 py-8">
+        <p role="status" className="text-sm text-slate-500">
+          Loading settings…
+        </p>
+      </main>
+    )
+  }
+
+  if (state.status === 'error') {
+    return (
+      <main className="mx-auto flex max-w-md flex-col items-start gap-3 px-4 py-8">
+        <p role="alert" className="text-sm text-red-600">
+          {state.message}
+        </p>
+        <Link to={`/groups/${id}`} className="text-sm underline">
+          Back to the group
+        </Link>
+      </main>
+    )
+  }
+
+  if (!canManage(state.group)) {
+    return <Navigate to={`/groups/${state.group.id}`} replace />
+  }
+
+  return (
+    <SettingsContent
+      key={state.group.id}
+      group={state.group}
+      members={state.members}
+      onReload={reload}
+      refresh={refresh}
+    />
+  )
+}
+
+interface SettingsContentProps {
+  group: GroupDetail
+  members: GroupMember[]
+  onReload: () => Promise<void>
+  refresh: () => Promise<void>
+}
+
+function SettingsContent({
+  group,
+  members,
+  onReload,
+  refresh,
+}: SettingsContentProps) {
+  const navigate = useNavigate()
+
+  const [name, setName] = useState(group.name)
+  const [description, setDescription] = useState(group.description)
+  const [sports, setSports] = useState<Record<Sport, SportSettings>>(() => ({
+    foosball: { ...group.settings.sports.foosball },
+    table_tennis: { ...group.settings.sports.table_tennis },
+  }))
+  const [matchCreation, setMatchCreation] = useState<MatchCreationPolicy>(
+    group.settings.match_creation,
+  )
+  const [invitePolicy, setInvitePolicy] = useState<InvitePolicy>(
+    group.settings.invite_policy,
+  )
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+
+  const [inviteBusy, setInviteBusy] = useState(false)
+  const [inviteError, setInviteError] = useState<string | null>(null)
+  const [inviteConfirm, setInviteConfirm] = useState<
+    'regenerate' | 'disable' | null
+  >(null)
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>(
+    'idle',
+  )
+
+  const [transferTarget, setTransferTarget] = useState('')
+  const [transferConfirm, setTransferConfirm] = useState('')
+  const [transferring, setTransferring] = useState(false)
+  const [transferError, setTransferError] = useState<string | null>(null)
+
+  const [deleteConfirm, setDeleteConfirm] = useState('')
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+
+  const isOwner = group.role === 'owner'
+  const admins = members.filter((member) => member.role === 'admin')
+  const inviteUrl = group.invite ? inviteLink(group.invite.token) : null
+
+  async function runAction<T>(
+    action: () => Promise<T>,
+    onError: (caught: unknown) => void,
+  ): Promise<T | null> {
+    try {
+      return await action()
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) {
+        await refresh()
+        return null
+      }
+
+      onError(caught)
+      return null
+    }
+  }
+
+  function errorMessage(caught: unknown, fallback: string): string {
+    return caught instanceof ApiError ? caught.message : fallback
+  }
+
+  async function handleSave(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setSaveError(null)
+    setNotice(null)
+
+    const trimmedName = name.trim()
+
+    if (!trimmedName) {
+      setSaveError('Enter a group name.')
+      return
+    }
+
+    if (trimmedName.length > 100) {
+      setSaveError('Group name must be 100 characters or fewer.')
+      return
+    }
+
+    if (description.length > 1000) {
+      setSaveError('Description must be 1000 characters or fewer.')
+      return
+    }
+
+    const anyEnabled = SPORTS.some((sport) => sports[sport].enabled)
+
+    if (!anyEnabled) {
+      setSaveError('Keep at least one sport enabled.')
+      return
+    }
+
+    setSaving(true)
+
+    const saved = await runAction(
+      () =>
+        updateGroup(group.id, {
+          name: trimmedName,
+          description,
+          settings: {
+            sports,
+            match_creation: matchCreation,
+            invite_policy: invitePolicy,
+          },
+        }),
+      (caught) => {
+        setSaveError(
+          errorMessage(caught, 'Could not save the group settings. Try again.'),
+        )
+      },
+    )
+
+    if (saved) {
+      setName(trimmedName)
+      await onReload()
+      setNotice('Settings saved.')
+    }
+
+    setSaving(false)
+  }
+
+  async function handleCopyInvite() {
+    if (!inviteUrl) return
+
+    try {
+      await navigator.clipboard.writeText(inviteUrl)
+      setCopyState('copied')
+    } catch {
+      setCopyState('failed')
+    }
+  }
+
+  async function handleCreateInvite() {
+    setInviteBusy(true)
+    setInviteError(null)
+
+    const token = await runAction(
+      () => createInvite(group.id, false),
+      (caught) => {
+        setInviteError(
+          errorMessage(caught, 'Could not create the invite link. Try again.'),
+        )
+      },
+    )
+
+    if (token !== null) {
+      await onReload()
+    }
+
+    setInviteBusy(false)
+  }
+
+  async function handleRegenerateInvite() {
+    setInviteBusy(true)
+    setInviteError(null)
+    setInviteConfirm(null)
+
+    const token = await runAction(
+      () => createInvite(group.id, true),
+      (caught) => {
+        setInviteError(
+          errorMessage(
+            caught,
+            'Could not regenerate the invite link. Try again.',
+          ),
+        )
+      },
+    )
+
+    if (token !== null) {
+      await onReload()
+      setCopyState('idle')
+    }
+
+    setInviteBusy(false)
+  }
+
+  async function handleDisableInvite() {
+    setInviteBusy(true)
+    setInviteError(null)
+    setInviteConfirm(null)
+
+    const done = await runAction(
+      () => disableInvite(group.id).then(() => true),
+      (caught) => {
+        setInviteError(
+          errorMessage(caught, 'Could not disable the invite link. Try again.'),
+        )
+      },
+    )
+
+    if (done) {
+      await onReload()
+      setCopyState('idle')
+    }
+
+    setInviteBusy(false)
+  }
+
+  async function handleTransfer() {
+    if (!transferTarget) return
+
+    setTransferring(true)
+    setTransferError(null)
+
+    const done = await runAction(
+      () => transferOwnership(group.id, transferTarget).then(() => true),
+      (caught) => {
+        setTransferError(
+          errorMessage(caught, 'Could not transfer ownership. Try again.'),
+        )
+      },
+    )
+
+    if (done) {
+      await onReload()
+      setTransferTarget('')
+      setTransferConfirm('')
+      setNotice('Ownership transferred. You are now an admin of this group.')
+    }
+
+    setTransferring(false)
+  }
+
+  async function handleDelete() {
+    setDeleting(true)
+    setDeleteError(null)
+
+    const done = await runAction(
+      () => deleteGroup(group.id).then(() => true),
+      (caught) => {
+        setDeleteError(
+          errorMessage(caught, 'Could not delete the group. Try again.'),
+        )
+      },
+    )
+
+    if (done) {
+      navigate('/', { replace: true })
+      return
+    }
+
+    setDeleting(false)
+  }
+
+  return (
+    <main className="mx-auto max-w-md space-y-6 px-4 py-6">
+      <div>
+        <Link
+          to={`/groups/${group.id}`}
+          className="text-sm text-slate-600 underline"
+        >
+          Back to {group.name}
+        </Link>
+      </div>
+
+      <h1 className="text-xl font-semibold tracking-tight">Group settings</h1>
+
+      {notice ? (
+        <p
+          role="status"
+          className="rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700"
+        >
+          {notice}
+        </p>
+      ) : null}
+
+      <form
+        aria-labelledby="details-heading"
+        onSubmit={(event) => void handleSave(event)}
+        className="space-y-4 rounded-lg border border-slate-200 bg-white p-4"
+      >
+        <h2
+          id="details-heading"
+          className="text-sm font-semibold text-slate-900"
+        >
+          Details and rules
+        </h2>
+
+        <div className="space-y-1">
+          <label htmlFor="group-name" className="text-sm text-slate-700">
+            Group name
+          </label>
+          <input
+            id="group-name"
+            value={name}
+            maxLength={100}
+            onChange={(event) => setName(event.target.value)}
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          />
+        </div>
+
+        <div className="space-y-1">
+          <label htmlFor="group-description" className="text-sm text-slate-700">
+            Description (optional)
+          </label>
+          <textarea
+            id="group-description"
+            value={description}
+            maxLength={1000}
+            rows={3}
+            onChange={(event) => setDescription(event.target.value)}
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          />
+        </div>
+
+        <fieldset className="space-y-2">
+          <legend className="text-sm text-slate-700">Enabled sports</legend>
+          {SPORTS.map((sport) => (
+            <div key={sport} className="space-y-1">
+              <label className="flex items-center gap-2 text-sm text-slate-900">
+                <input
+                  type="checkbox"
+                  checked={sports[sport].enabled}
+                  onChange={(event) =>
+                    setSports((current) => ({
+                      ...current,
+                      [sport]: {
+                        ...current[sport],
+                        enabled: event.target.checked,
+                      },
+                    }))
+                  }
+                  className="h-4 w-4 accent-slate-900"
+                />
+                {SPORT_LABELS[sport]}
+              </label>
+              <div className="flex items-center gap-2 pl-6">
+                <label
+                  htmlFor={`best-of-${sport}`}
+                  className="text-xs text-slate-600"
+                >
+                  Best of
+                </label>
+                <select
+                  id={`best-of-${sport}`}
+                  aria-label={`${SPORT_LABELS[sport]} best of`}
+                  value={String(sports[sport].best_of)}
+                  disabled={!sports[sport].enabled}
+                  onChange={(event) => {
+                    const raw = event.target.value
+                    const bestOf: BestOf = raw === 'any' ? 'any' : Number(raw)
+                    setSports((current) => ({
+                      ...current,
+                      [sport]: { ...current[sport], best_of: bestOf },
+                    }))
+                  }}
+                  className="rounded-lg border border-slate-300 px-2 py-1 text-sm disabled:opacity-50"
+                >
+                  {BEST_OF_OPTIONS[sport].map((value) => (
+                    <option key={String(value)} value={String(value)}>
+                      {value === 'any' ? 'Any' : value}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          ))}
+        </fieldset>
+
+        <div className="space-y-1">
+          <label htmlFor="match-creation" className="text-sm text-slate-700">
+            Who can create matches
+          </label>
+          <select
+            id="match-creation"
+            value={matchCreation}
+            onChange={(event) =>
+              setMatchCreation(event.target.value as MatchCreationPolicy)
+            }
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          >
+            {(Object.keys(MATCH_CREATION_LABELS) as MatchCreationPolicy[]).map(
+              (value) => (
+                <option key={value} value={value}>
+                  {MATCH_CREATION_LABELS[value]}
+                </option>
+              ),
+            )}
+          </select>
+        </div>
+
+        <div className="space-y-1">
+          <label htmlFor="invite-policy" className="text-sm text-slate-700">
+            Who can see the invite link
+          </label>
+          <select
+            id="invite-policy"
+            value={invitePolicy}
+            onChange={(event) =>
+              setInvitePolicy(event.target.value as InvitePolicy)
+            }
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          >
+            {(Object.keys(INVITE_POLICY_LABELS) as InvitePolicy[]).map(
+              (value) => (
+                <option key={value} value={value}>
+                  {INVITE_POLICY_LABELS[value]}
+                </option>
+              ),
+            )}
+          </select>
+          <p className="text-xs text-slate-500">
+            Only admins and owners can create, regenerate or disable the link.
+          </p>
+        </div>
+
+        {saveError ? (
+          <p role="alert" className="text-sm text-red-600">
+            {saveError}
+          </p>
+        ) : null}
+
+        <button
+          type="submit"
+          disabled={saving}
+          className="w-full rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+        >
+          {saving ? 'Saving…' : 'Save settings'}
+        </button>
+      </form>
+
+      <section
+        aria-labelledby="invite-heading"
+        className="space-y-3 rounded-lg border border-slate-200 bg-white p-4"
+      >
+        <h2
+          id="invite-heading"
+          className="text-sm font-semibold text-slate-900"
+        >
+          Invite link
+        </h2>
+
+        {inviteError ? (
+          <p role="alert" className="text-sm text-red-600">
+            {inviteError}
+          </p>
+        ) : null}
+
+        {inviteUrl ? (
+          <>
+            <input
+              readOnly
+              aria-label="Invite link URL"
+              value={inviteUrl}
+              onFocus={(event) => event.currentTarget.select()}
+              className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-700"
+            />
+            {inviteConfirm === null ? (
+              <>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyInvite()}
+                    className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900"
+                  >
+                    Copy link
+                  </button>
+                  <button
+                    type="button"
+                    disabled={inviteBusy}
+                    onClick={() => setInviteConfirm('regenerate')}
+                    className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 disabled:opacity-50"
+                  >
+                    Regenerate link
+                  </button>
+                  <button
+                    type="button"
+                    disabled={inviteBusy}
+                    onClick={() => setInviteConfirm('disable')}
+                    className="rounded-lg border border-red-300 px-3 py-2 text-sm font-medium text-red-700 disabled:opacity-50"
+                  >
+                    Disable link
+                  </button>
+                </div>
+                {copyState === 'copied' ? (
+                  <p role="status" className="text-xs text-emerald-700">
+                    Copied
+                  </p>
+                ) : null}
+                {copyState === 'failed' ? (
+                  <p className="text-xs text-slate-500">
+                    Copy failed — select the link above.
+                  </p>
+                ) : null}
+              </>
+            ) : (
+              <div className="space-y-2">
+                <p className="text-sm text-slate-700">
+                  {inviteConfirm === 'regenerate'
+                    ? 'Regenerate the invite link? The current link stops working immediately.'
+                    : 'Disable the invite link? Anyone with the current link will no longer be able to join.'}
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={inviteBusy}
+                    onClick={() =>
+                      void (inviteConfirm === 'regenerate'
+                        ? handleRegenerateInvite()
+                        : handleDisableInvite())
+                    }
+                    className="flex-1 rounded-lg bg-red-600 px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
+                  >
+                    {inviteBusy
+                      ? 'Working…'
+                      : inviteConfirm === 'regenerate'
+                        ? 'Regenerate'
+                        : 'Disable'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={inviteBusy}
+                    onClick={() => setInviteConfirm(null)}
+                    className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            <p className="text-sm text-slate-600">
+              There is no active invite link.
+            </p>
+            <button
+              type="button"
+              disabled={inviteBusy}
+              onClick={() => void handleCreateInvite()}
+              className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 disabled:opacity-50"
+            >
+              {inviteBusy ? 'Creating…' : 'Create invite link'}
+            </button>
+          </>
+        )}
+      </section>
+
+      <section
+        aria-labelledby="slack-heading"
+        className="space-y-3 rounded-lg border border-slate-200 bg-white p-4"
+      >
+        <h2 id="slack-heading" className="text-sm font-semibold text-slate-900">
+          Slack
+        </h2>
+        <p className="text-xs text-slate-600">
+          Post match updates to a Slack channel. Connecting a workspace is
+          coming in a later update.
+        </p>
+        <button
+          type="button"
+          disabled
+          className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 disabled:opacity-50"
+        >
+          Connect Slack
+        </button>
+      </section>
+
+      {isOwner ? (
+        <section
+          aria-labelledby="danger-heading"
+          className="space-y-5 rounded-lg border border-red-200 bg-white p-4"
+        >
+          <h2
+            id="danger-heading"
+            className="text-sm font-semibold text-red-700"
+          >
+            Ownership and deletion
+          </h2>
+
+          <div className="space-y-3">
+            <h3 className="text-sm font-semibold text-slate-900">
+              Transfer ownership
+            </h3>
+            <p className="text-xs text-slate-600">
+              Ownership can only go to an existing admin. You become an admin
+              after the transfer.
+            </p>
+
+            {admins.length === 0 ? (
+              <p className="text-xs text-slate-600">
+                Promote a member to admin on the{' '}
+                <Link to={`/groups/${group.id}/members`} className="underline">
+                  members page
+                </Link>{' '}
+                first.
+              </p>
+            ) : (
+              <>
+                <div className="space-y-1">
+                  <label
+                    htmlFor="transfer-target"
+                    className="text-sm text-slate-700"
+                  >
+                    New owner
+                  </label>
+                  <select
+                    id="transfer-target"
+                    value={transferTarget}
+                    onChange={(event) => setTransferTarget(event.target.value)}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  >
+                    <option value="">Choose an admin</option>
+                    {admins.map((admin) => (
+                      <option key={admin.user_id} value={admin.user_id}>
+                        {admin.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label
+                    htmlFor="transfer-confirm"
+                    className="text-sm text-slate-700"
+                  >
+                    Type the group name to confirm the transfer.
+                  </label>
+                  <input
+                    id="transfer-confirm"
+                    value={transferConfirm}
+                    autoComplete="off"
+                    onChange={(event) => setTransferConfirm(event.target.value)}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+
+                {transferError ? (
+                  <p role="alert" className="text-sm text-red-600">
+                    {transferError}
+                  </p>
+                ) : null}
+
+                <button
+                  type="button"
+                  disabled={
+                    transferring ||
+                    !transferTarget ||
+                    transferConfirm !== group.name
+                  }
+                  onClick={() => void handleTransfer()}
+                  className="w-full rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-700 disabled:opacity-50"
+                >
+                  {transferring ? 'Transferring…' : 'Transfer ownership'}
+                </button>
+              </>
+            )}
+          </div>
+
+          <div className="space-y-3 border-t border-slate-100 pt-4">
+            <h3 className="text-sm font-semibold text-slate-900">
+              Delete group
+            </h3>
+            <p className="text-xs text-slate-600">
+              Deleting hides and locks the group and disables its invite link.
+              Its match log is kept, and the group is purged after three years
+              without valid matches or member sign-ins. This cannot be undone
+              from the app.
+            </p>
+
+            <div className="space-y-1">
+              <label
+                htmlFor="delete-confirm"
+                className="text-sm text-slate-700"
+              >
+                Type the group name to confirm deletion.
+              </label>
+              <input
+                id="delete-confirm"
+                value={deleteConfirm}
+                autoComplete="off"
+                onChange={(event) => setDeleteConfirm(event.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+
+            {deleteError ? (
+              <p role="alert" className="text-sm text-red-600">
+                {deleteError}
+              </p>
+            ) : null}
+
+            <button
+              type="button"
+              disabled={deleting || deleteConfirm !== group.name}
+              onClick={() => void handleDelete()}
+              className="w-full rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+            >
+              {deleting ? 'Deleting…' : 'Delete group'}
+            </button>
+          </div>
+        </section>
+      ) : null}
+    </main>
+  )
+}

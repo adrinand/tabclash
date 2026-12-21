@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Navigate } from 'react-router'
+import { Link, Navigate } from 'react-router'
 import { ApiError } from '../api/client'
 import { listGroups } from '../api/groups'
 import type { GroupSummary } from '../api/types'
@@ -106,12 +106,17 @@ export function Home() {
       <h1 className="text-xl font-semibold tracking-tight">Your groups</h1>
       <ul className="space-y-2">
         {state.groups.map((group) => (
-          <li
-            key={group.id}
-            className="rounded-lg border border-slate-200 bg-white px-4 py-3"
-          >
-            <p className="font-medium text-slate-900">{group.name}</p>
-            <p className="text-sm text-slate-500 capitalize">{group.role}</p>
+          <li key={group.id}>
+            <Link
+              to={`/groups/${group.id}`}
+              className="block rounded-lg border border-slate-200 bg-white px-4 py-3"
+            >
+              <p className="font-medium text-slate-900">{group.name}</p>
+              {group.description ? (
+                <p className="text-sm text-slate-600">{group.description}</p>
+              ) : null}
+              <p className="text-sm text-slate-500 capitalize">{group.role}</p>
+            </Link>
           </li>
         ))}
       </ul>

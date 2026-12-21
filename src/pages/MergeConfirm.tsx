@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate } from 'react-router'
 import { confirmMerge, declineMerge } from '../api/auth'
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
+import { clearRedirect, consumeRedirect } from '../auth/redirect'
 
 export function MergeConfirm() {
   const { pendingMerge, clearMerge, refresh } = useAuth()
@@ -35,6 +36,13 @@ export function MergeConfirm() {
       await confirmMerge(token)
       clearMerge()
       await refresh()
+      const target = consumeRedirect()
+
+      if (target) {
+        navigate(target, { replace: true })
+        return
+      }
+
       navigate('/profile', {
         replace: true,
         state: {
@@ -59,6 +67,7 @@ export function MergeConfirm() {
     try {
       await declineMerge(token)
       clearMerge()
+      clearRedirect()
       navigate('/signin', {
         replace: true,
         state: {

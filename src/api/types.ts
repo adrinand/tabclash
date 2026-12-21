@@ -34,6 +34,48 @@ export interface Me {
 
 export type GroupRole = 'owner' | 'admin' | 'member'
 
+export type InvitePolicy = 'admins' | 'members'
+
+export type MatchCreationPolicy = 'members' | 'participants_only'
+
+export type BestOf = 'any' | number
+
+export interface SportSettings {
+  enabled: boolean
+  best_of: BestOf
+}
+
+export interface GroupSettings {
+  sports: Record<Sport, SportSettings>
+  match_creation: MatchCreationPolicy
+  invite_policy: InvitePolicy
+}
+
+export interface GroupInvite {
+  active: boolean
+  token: string
+}
+
+export interface Group {
+  id: string
+  name: string
+  description: string
+  role: GroupRole
+  settings: GroupSettings
+}
+
+export interface GroupDetail extends Group {
+  invite: GroupInvite | null
+}
+
+export interface GroupMember {
+  user_id: string
+  name: string
+  avatar: string | null
+  role: GroupRole
+  joined_at: string
+}
+
 export interface GroupSummary {
   id: string
   name: string

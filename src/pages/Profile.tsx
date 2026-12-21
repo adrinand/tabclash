@@ -10,6 +10,7 @@ import type {
   Sport,
 } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
+import { clearRedirect } from '../auth/redirect'
 
 interface ProfileLocationState {
   notice?: string
@@ -124,6 +125,7 @@ export function Profile() {
     try {
       await deleteAccount()
       clearSession('Your account has been deleted.')
+      clearRedirect()
       navigate('/signin', { replace: true })
     } catch (caught) {
       if (caught instanceof ApiError) {
@@ -162,6 +164,7 @@ export function Profile() {
     }
 
     clearSession(REAUTH_NOTICE)
+    clearRedirect()
     navigate('/signin', { replace: true })
   }
 

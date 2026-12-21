@@ -9,6 +9,7 @@ import {
 import { completeSignIn, isAuthProvider } from '../api/auth'
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
+import { clearRedirect, consumeRedirect, peekRedirect } from '../auth/redirect'
 
 function errorMessage(caught: unknown): string {
   if (caught instanceof ApiError) {
@@ -36,6 +37,12 @@ export function AuthCallback() {
   const hasParams = code.length > 0 && state.length > 0
 
   useEffect(() => {
+    if (providerError || !hasParams) {
+      clearRedirect()
+    }
+  }, [hasParams, providerError])
+
+  useEffect(() => {
     if (
       !isAuthProvider(provider) ||
       providerError ||
@@ -58,8 +65,10 @@ export function AuthCallback() {
         }
 
         await refresh()
-        navigate('/', { replace: true })
+        navigate(consumeRedirect() ?? '/', { replace: true })
       } catch (caught) {
+        // Keep a remembered invite path so the user can retry sign-in and land
+        // back on the invitation.
         setError(errorMessage(caught))
       }
     })()
@@ -94,6 +103,8 @@ export function AuthCallback() {
     return <Navigate to="/signin" replace />
   }
 
+  const retryFrom = error ? peekRedirect() : null
+
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-4 px-4 text-center">
       {error ? (
@@ -104,6 +115,7 @@ export function AuthCallback() {
           <Link
             to="/signin"
             replace
+            state={retryFrom ? { from: retryFrom } : undefined}
             className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white"
           >
             Back to sign in
