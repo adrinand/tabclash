@@ -46,7 +46,7 @@ export function AppLayout() {
               type="button"
               disabled={signingOut}
               onClick={() => void handleSignOut()}
-              className="text-sm text-slate-600 disabled:opacity-50"
+              className="text-sm text-slate-600 transition-colors enabled:hover:text-slate-900 disabled:opacity-50"
             >
               {signingOut ? 'Signing out…' : 'Sign out'}
             </button>

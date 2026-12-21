@@ -73,7 +73,11 @@ function JoinGroupForToken({ token }: { token: string }) {
       <p role="alert" className="text-sm text-red-600">
         {state.message}
       </p>
-      <Link to="/" replace className="text-sm underline">
+      <Link
+        to="/"
+        replace
+        className="text-sm underline transition-colors hover:text-slate-900"
+      >
         Back to your groups
       </Link>
     </main>

@@ -20,6 +20,7 @@ import type {
   SportSettings,
 } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
+import { SelectMenu } from '../components/SelectMenu'
 
 const SPORTS: Sport[] = ['foosball', 'table_tennis']
 
@@ -136,7 +137,10 @@ export function GroupSettings() {
         <p role="alert" className="text-sm text-red-600">
           {state.message}
         </p>
-        <Link to={`/groups/${id}`} className="text-sm underline">
+        <Link
+          to={`/groups/${id}`}
+          className="text-sm underline transition-colors hover:text-slate-900"
+        >
           Back to the group
         </Link>
       </main>
@@ -419,7 +423,7 @@ function SettingsContent({
       <div>
         <Link
           to={`/groups/${group.id}`}
-          className="text-sm text-slate-600 underline"
+          className="text-sm text-slate-600 underline transition-colors hover:text-slate-900"
         >
           Back to {group.name}
         </Link>
@@ -503,27 +507,25 @@ function SettingsContent({
                 >
                   Best of
                 </label>
-                <select
+                <SelectMenu
                   id={`best-of-${sport}`}
-                  aria-label={`${SPORT_LABELS[sport]} best of`}
+                  ariaLabel={`${SPORT_LABELS[sport]} best of`}
                   value={String(sports[sport].best_of)}
                   disabled={!sports[sport].enabled}
-                  onChange={(event) => {
-                    const raw = event.target.value
-                    const bestOf: BestOf = raw === 'any' ? 'any' : Number(raw)
+                  onChange={(value) => {
+                    const bestOf: BestOf =
+                      value === 'any' ? 'any' : Number(value)
                     setSports((current) => ({
                       ...current,
                       [sport]: { ...current[sport], best_of: bestOf },
                     }))
                   }}
-                  className="rounded-lg border border-slate-300 px-2 py-1 text-sm disabled:opacity-50"
-                >
-                  {BEST_OF_OPTIONS[sport].map((value) => (
-                    <option key={String(value)} value={String(value)}>
-                      {value === 'any' ? 'Any' : value}
-                    </option>
-                  ))}
-                </select>
+                  options={BEST_OF_OPTIONS[sport].map((value) => ({
+                    value: String(value),
+                    label: value === 'any' ? 'Any' : String(value),
+                  }))}
+                  className="w-28"
+                />
               </div>
             </div>
           ))}
@@ -533,44 +535,34 @@ function SettingsContent({
           <label htmlFor="match-creation" className="text-sm text-slate-700">
             Who can create matches
           </label>
-          <select
+          <SelectMenu
             id="match-creation"
             value={matchCreation}
-            onChange={(event) =>
-              setMatchCreation(event.target.value as MatchCreationPolicy)
-            }
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          >
-            {(Object.keys(MATCH_CREATION_LABELS) as MatchCreationPolicy[]).map(
-              (value) => (
-                <option key={value} value={value}>
-                  {MATCH_CREATION_LABELS[value]}
-                </option>
-              ),
-            )}
-          </select>
+            onChange={(value) => setMatchCreation(value as MatchCreationPolicy)}
+            options={(
+              Object.keys(MATCH_CREATION_LABELS) as MatchCreationPolicy[]
+            ).map((value) => ({
+              value,
+              label: MATCH_CREATION_LABELS[value],
+            }))}
+          />
         </div>
 
         <div className="space-y-1">
           <label htmlFor="invite-policy" className="text-sm text-slate-700">
             Who can see the invite link
           </label>
-          <select
+          <SelectMenu
             id="invite-policy"
             value={invitePolicy}
-            onChange={(event) =>
-              setInvitePolicy(event.target.value as InvitePolicy)
-            }
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          >
-            {(Object.keys(INVITE_POLICY_LABELS) as InvitePolicy[]).map(
-              (value) => (
-                <option key={value} value={value}>
-                  {INVITE_POLICY_LABELS[value]}
-                </option>
-              ),
+            onChange={(value) => setInvitePolicy(value as InvitePolicy)}
+            options={(Object.keys(INVITE_POLICY_LABELS) as InvitePolicy[]).map(
+              (value) => ({
+                value,
+                label: INVITE_POLICY_LABELS[value],
+              }),
             )}
-          </select>
+          />
           <p className="text-xs text-slate-500">
             Only admins and owners can create, regenerate or disable the link.
           </p>
@@ -585,7 +577,7 @@ function SettingsContent({
         <button
           type="submit"
           disabled={saving}
-          className="w-full rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+          className="w-full rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors enabled:hover:bg-slate-800 disabled:opacity-50"
         >
           {saving ? 'Saving…' : 'Save settings'}
         </button>
@@ -623,7 +615,7 @@ function SettingsContent({
                   <button
                     type="button"
                     onClick={() => void handleCopyInvite()}
-                    className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900"
+                    className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50"
                   >
                     Copy link
                   </button>
@@ -631,7 +623,7 @@ function SettingsContent({
                     type="button"
                     disabled={inviteBusy}
                     onClick={() => setInviteConfirm('regenerate')}
-                    className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 disabled:opacity-50"
+                    className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50 disabled:opacity-50"
                   >
                     Regenerate link
                   </button>
@@ -639,7 +631,7 @@ function SettingsContent({
                     type="button"
                     disabled={inviteBusy}
                     onClick={() => setInviteConfirm('disable')}
-                    className="rounded-lg border border-red-300 px-3 py-2 text-sm font-medium text-red-700 disabled:opacity-50"
+                    className="rounded-lg border border-red-300 px-3 py-2 text-sm font-medium text-red-700 transition-colors enabled:hover:bg-red-50 disabled:opacity-50"
                   >
                     Disable link
                   </button>
@@ -671,7 +663,7 @@ function SettingsContent({
                         ? handleRegenerateInvite()
                         : handleDisableInvite())
                     }
-                    className="flex-1 rounded-lg bg-red-600 px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
+                    className="flex-1 rounded-lg bg-red-600 px-3 py-2 text-sm font-medium text-white transition-colors enabled:hover:bg-red-700 disabled:opacity-50"
                   >
                     {inviteBusy
                       ? 'Working…'
@@ -683,7 +675,7 @@ function SettingsContent({
                     type="button"
                     disabled={inviteBusy}
                     onClick={() => setInviteConfirm(null)}
-                    className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 disabled:opacity-50"
+                    className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50 disabled:opacity-50"
                   >
                     Cancel
                   </button>
@@ -700,7 +692,7 @@ function SettingsContent({
               type="button"
               disabled={inviteBusy}
               onClick={() => void handleCreateInvite()}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 disabled:opacity-50"
+              className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50 disabled:opacity-50"
             >
               {inviteBusy ? 'Creating…' : 'Create invite link'}
             </button>
@@ -722,7 +714,7 @@ function SettingsContent({
         <button
           type="button"
           disabled
-          className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 disabled:opacity-50"
+          className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50 disabled:opacity-50"
         >
           Connect Slack
         </button>
@@ -752,7 +744,10 @@ function SettingsContent({
             {admins.length === 0 ? (
               <p className="text-xs text-slate-600">
                 Promote a member to admin on the{' '}
-                <Link to={`/groups/${group.id}/members`} className="underline">
+                <Link
+                  to={`/groups/${group.id}/members`}
+                  className="underline transition-colors hover:text-slate-900"
+                >
                   members page
                 </Link>{' '}
                 first.
@@ -766,19 +761,16 @@ function SettingsContent({
                   >
                     New owner
                   </label>
-                  <select
+                  <SelectMenu
                     id="transfer-target"
                     value={transferTarget}
-                    onChange={(event) => setTransferTarget(event.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  >
-                    <option value="">Choose an admin</option>
-                    {admins.map((admin) => (
-                      <option key={admin.user_id} value={admin.user_id}>
-                        {admin.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setTransferTarget}
+                    placeholder="Choose an admin"
+                    options={admins.map((admin) => ({
+                      value: admin.user_id,
+                      label: admin.name,
+                    }))}
+                  />
                 </div>
 
                 <div className="space-y-1">
@@ -811,7 +803,7 @@ function SettingsContent({
                     transferConfirm !== group.name
                   }
                   onClick={() => void handleTransfer()}
-                  className="w-full rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-700 disabled:opacity-50"
+                  className="w-full rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-700 transition-colors enabled:hover:bg-red-50 disabled:opacity-50"
                 >
                   {transferring ? 'Transferring…' : 'Transfer ownership'}
                 </button>
@@ -856,7 +848,7 @@ function SettingsContent({
               type="button"
               disabled={deleting || deleteConfirm !== group.name}
               onClick={() => void handleDelete()}
-              className="w-full rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+              className="w-full rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition-colors enabled:hover:bg-red-700 disabled:opacity-50"
             >
               {deleting ? 'Deleting…' : 'Delete group'}
             </button>

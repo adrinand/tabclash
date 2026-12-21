@@ -92,7 +92,10 @@ export function GroupPage() {
         <p role="alert" className="text-sm text-red-600">
           {state.message}
         </p>
-        <Link to="/" className="text-sm underline">
+        <Link
+          to="/"
+          className="text-sm underline transition-colors hover:text-slate-900"
+        >
           Back to your groups
         </Link>
       </main>
@@ -142,7 +145,10 @@ export function GroupPage() {
   return (
     <main className="mx-auto max-w-md space-y-6 px-4 py-6">
       <div>
-        <Link to="/" className="text-sm text-slate-600 underline">
+        <Link
+          to="/"
+          className="text-sm text-slate-600 underline transition-colors hover:text-slate-900"
+        >
           Back to groups
         </Link>
       </div>
@@ -164,14 +170,14 @@ export function GroupPage() {
       <nav aria-label="Group" className="flex flex-wrap gap-3 text-sm">
         <Link
           to={`/groups/${group.id}/members`}
-          className="rounded-lg border border-slate-300 px-3 py-2 font-medium text-slate-900"
+          className="rounded-lg border border-slate-300 px-3 py-2 font-medium text-slate-900 transition-colors hover:border-slate-400 hover:bg-slate-50"
         >
           Members
         </Link>
         {manage ? (
           <Link
             to={`/groups/${group.id}/settings`}
-            className="rounded-lg border border-slate-300 px-3 py-2 font-medium text-slate-900"
+            className="rounded-lg border border-slate-300 px-3 py-2 font-medium text-slate-900 transition-colors hover:border-slate-400 hover:bg-slate-50"
           >
             Settings
           </Link>
@@ -205,7 +211,7 @@ export function GroupPage() {
               <button
                 type="button"
                 onClick={() => void handleCopy()}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900"
+                className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50"
               >
                 Copy link
               </button>
@@ -228,7 +234,7 @@ export function GroupPage() {
             </p>
             <Link
               to={`/groups/${group.id}/settings`}
-              className="inline-block rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900"
+              className="inline-block rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 transition-colors hover:border-slate-400 hover:bg-slate-50"
             >
               Manage invite link
             </Link>
@@ -281,7 +287,7 @@ export function GroupPage() {
                   type="button"
                   disabled={leaving}
                   onClick={() => void handleLeave()}
-                  className="flex-1 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+                  className="flex-1 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition-colors enabled:hover:bg-red-700 disabled:opacity-50"
                 >
                   {leaving ? 'Leaving…' : 'Leave group'}
                 </button>
@@ -289,7 +295,7 @@ export function GroupPage() {
                   type="button"
                   disabled={leaving}
                   onClick={() => setConfirmLeave(false)}
-                  className="flex-1 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-900 disabled:opacity-50"
+                  className="flex-1 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50 disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -299,7 +305,7 @@ export function GroupPage() {
             <button
               type="button"
               onClick={() => setConfirmLeave(true)}
-              className="rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-700"
+              className="rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-700 transition-colors enabled:hover:bg-red-50"
             >
               Leave group
             </button>

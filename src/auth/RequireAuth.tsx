@@ -24,7 +24,7 @@ export function RequireAuth() {
         <button
           type="button"
           onClick={() => void refresh()}
-          className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white"
+          className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors enabled:hover:bg-slate-800 disabled:opacity-50"
         >
           Try again
         </button>

@@ -83,7 +83,10 @@ export function GroupMembers() {
         <p role="alert" className="text-sm text-red-600">
           {state.message}
         </p>
-        <Link to={`/groups/${id}`} className="text-sm underline">
+        <Link
+          to={`/groups/${id}`}
+          className="text-sm underline transition-colors hover:text-slate-900"
+        >
           Back to the group
         </Link>
       </main>
@@ -161,7 +164,7 @@ export function GroupMembers() {
       <div>
         <Link
           to={`/groups/${group.id}`}
-          className="text-sm text-slate-600 underline"
+          className="text-sm text-slate-600 underline transition-colors hover:text-slate-900"
         >
           Back to {group.name}
         </Link>
@@ -219,7 +222,7 @@ export function GroupMembers() {
                           disabled={anyBusy}
                           aria-label={`Confirm removing ${member.name}`}
                           onClick={() => void handleRemove(member)}
-                          className="flex-1 rounded-lg bg-red-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
+                          className="flex-1 rounded-lg bg-red-600 px-3 py-1.5 text-sm font-medium text-white transition-colors enabled:hover:bg-red-700 disabled:opacity-50"
                         >
                           {busy ? 'Removing…' : 'Remove'}
                         </button>
@@ -227,7 +230,7 @@ export function GroupMembers() {
                           type="button"
                           disabled={anyBusy}
                           onClick={() => setConfirmRemoveId(null)}
-                          className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-900 disabled:opacity-50"
+                          className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50 disabled:opacity-50"
                         >
                           Cancel
                         </button>
@@ -244,7 +247,7 @@ export function GroupMembers() {
                             : `Make ${member.name} an admin`
                         }
                         onClick={() => void handleRoleChange(member)}
-                        className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-900 disabled:opacity-50"
+                        className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50 disabled:opacity-50"
                       >
                         {member.role === 'admin' ? 'Make member' : 'Make admin'}
                       </button>
@@ -253,7 +256,7 @@ export function GroupMembers() {
                         disabled={anyBusy}
                         aria-label={`Remove ${member.name}`}
                         onClick={() => setConfirmRemoveId(member.user_id)}
-                        className="rounded-lg border border-red-300 px-3 py-1.5 text-xs font-medium text-red-700 disabled:opacity-50"
+                        className="rounded-lg border border-red-300 px-3 py-1.5 text-xs font-medium text-red-700 transition-colors enabled:hover:bg-red-50 disabled:opacity-50"
                       >
                         Remove
                       </button>

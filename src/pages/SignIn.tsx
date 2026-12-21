@@ -86,13 +86,13 @@ export function SignIn() {
         </h2>
         <a
           href={startUrl('google')}
-          className="block rounded-lg border border-slate-300 bg-white px-4 py-3 text-center text-sm font-medium text-slate-900"
+          className="block rounded-lg border border-slate-300 bg-white px-4 py-3 text-center text-sm font-medium text-slate-900 transition-colors hover:border-slate-400 hover:bg-slate-50"
         >
           Continue with Google
         </a>
         <a
           href={startUrl('slack')}
-          className="block rounded-lg border border-slate-300 bg-white px-4 py-3 text-center text-sm font-medium text-slate-900"
+          className="block rounded-lg border border-slate-300 bg-white px-4 py-3 text-center text-sm font-medium text-slate-900 transition-colors hover:border-slate-400 hover:bg-slate-50"
         >
           Continue with Slack
         </a>

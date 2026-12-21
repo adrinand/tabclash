@@ -171,7 +171,10 @@ export function Profile() {
   return (
     <main className="mx-auto max-w-md space-y-6 px-4 py-6">
       <div>
-        <Link to="/" className="text-sm text-slate-600 underline">
+        <Link
+          to="/"
+          className="text-sm text-slate-600 underline transition-colors hover:text-slate-900"
+        >
           Back to groups
         </Link>
       </div>
@@ -354,7 +357,7 @@ export function Profile() {
           <button
             type="button"
             onClick={() => setConfirmOpen(true)}
-            className="rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-700"
+            className="rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-700 transition-colors enabled:hover:bg-red-50 disabled:opacity-50"
           >
             Delete account
           </button>
@@ -388,7 +391,7 @@ export function Profile() {
                 type="button"
                 disabled={confirmText !== 'DELETE' || deleting}
                 onClick={() => void handleDelete()}
-                className="flex-1 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+                className="flex-1 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition-colors enabled:hover:bg-red-700 disabled:opacity-50"
               >
                 {deleting ? 'Deleting…' : 'Delete my account'}
               </button>
@@ -400,7 +403,7 @@ export function Profile() {
                   setConfirmText('')
                   setDeleteError(null)
                 }}
-                className="flex-1 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-900 disabled:opacity-50"
+                className="flex-1 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50 disabled:opacity-50"
               >
                 Cancel
               </button>

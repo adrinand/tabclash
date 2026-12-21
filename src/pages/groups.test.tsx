@@ -79,9 +79,10 @@ function jsonBody(init?: RequestInit): unknown {
 }
 
 describe('group onboarding', () => {
-  it('creates a group and lands on its page', async () => {
+  it('creates a group with the chosen sport settings and lands on its page', async () => {
     const user = userEvent.setup()
     let posted: unknown = null
+    let patched: unknown = null
     const created = groupDetail({
       id: 'group-2',
       name: 'Office',
@@ -94,6 +95,10 @@ describe('group onboarding', () => {
       if (url === '/api/groups' && init?.method === 'POST') {
         posted = jsonBody(init)
         return json(created, 201)
+      }
+      if (url === '/api/groups/group-2' && init?.method === 'PATCH') {
+        patched = jsonBody(init)
+        return json(created)
       }
       if (url === '/api/groups') return json({ groups: [] })
       if (url === '/api/groups/group-2') return json(created)
@@ -111,18 +116,37 @@ describe('group onboarding', () => {
       screen.getByLabelText('Description (optional)'),
       'Desk foosball',
     )
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+
+    expect(
+      screen.getByRole('heading', { name: 'What does your group play?' }),
+    ).toBeInTheDocument()
+
+    await user.click(screen.getByLabelText('Table tennis'))
+    await user.click(screen.getByLabelText('Foosball best of'))
+    await user.click(screen.getByRole('option', { name: '5' }))
     await user.click(screen.getByRole('button', { name: 'Create group' }))
 
     expect(
       await screen.findByRole('heading', { name: 'Office' }),
     ).toBeInTheDocument()
     expect(posted).toEqual({ name: 'Office', description: 'Desk foosball' })
+    expect(patched).toEqual({
+      name: 'Office',
+      description: 'Desk foosball',
+      settings: {
+        sports: {
+          foosball: { enabled: true, best_of: 5 },
+          table_tennis: { enabled: false, best_of: 'any' },
+        },
+      },
+    })
     expect(
       screen.getByRole('link', { name: 'Manage invite link' }),
     ).toHaveAttribute('href', '/groups/group-2/settings')
   })
 
-  it('validates the group name before creating', async () => {
+  it('validates the group name before continuing', async () => {
     const user = userEvent.setup()
     const fetchMock = mockFetch((url) => {
       if (url === '/api/me') return json(baseMe)
@@ -133,10 +157,35 @@ describe('group onboarding', () => {
     renderAt('/onboarding')
     await screen.findByRole('heading', { name: 'Welcome, Ana' })
 
-    await user.click(screen.getByRole('button', { name: 'Create group' }))
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
 
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Enter a name for your group.',
+    )
+    expect(
+      fetchMock.mock.calls.some(([, init]) => init?.method === 'POST'),
+    ).toBe(false)
+  })
+
+  it('does not create the group when no sport is enabled', async () => {
+    const user = userEvent.setup()
+    const fetchMock = mockFetch((url) => {
+      if (url === '/api/me') return json(baseMe)
+      if (url === '/api/groups') return json({ groups: [] })
+      throw new Error(`unexpected request: ${url}`)
+    })
+
+    renderAt('/onboarding')
+    await screen.findByRole('heading', { name: 'Welcome, Ana' })
+
+    await user.type(screen.getByLabelText('Group name'), 'Office')
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    await user.click(screen.getByLabelText('Foosball'))
+    await user.click(screen.getByLabelText('Table tennis'))
+    await user.click(screen.getByRole('button', { name: 'Create group' }))
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Keep at least one sport enabled.',
     )
     expect(
       fetchMock.mock.calls.some(([, init]) => init?.method === 'POST'),
@@ -499,11 +548,10 @@ describe('group settings', () => {
     ).toBeInTheDocument()
 
     await user.click(screen.getByLabelText('Table tennis'))
-    await user.selectOptions(screen.getByLabelText('Foosball best of'), '5')
-    await user.selectOptions(
-      screen.getByLabelText('Who can see the invite link'),
-      'members',
-    )
+    await user.click(screen.getByLabelText('Foosball best of'))
+    await user.click(screen.getByRole('option', { name: '5' }))
+    await user.click(screen.getByLabelText('Who can see the invite link'))
+    await user.click(screen.getByRole('option', { name: 'All members' }))
     await user.click(screen.getByRole('button', { name: 'Save settings' }))
 
     expect(await screen.findByText('Settings saved.')).toBeInTheDocument()
@@ -603,7 +651,8 @@ describe('group settings', () => {
     })
     expect(transferButton).toBeDisabled()
 
-    await user.selectOptions(screen.getByLabelText('New owner'), 'user-2')
+    await user.click(screen.getByLabelText('New owner'))
+    await user.click(screen.getByRole('option', { name: 'Ben' }))
     await user.type(screen.getByLabelText(/confirm the transfer/), 'Demo')
     expect(transferButton).toBeDisabled()
 
