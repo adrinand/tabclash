@@ -38,7 +38,13 @@ export function AppLayout() {
           <Link to="/" className="text-lg font-semibold tracking-tight">
             Tabclash
           </Link>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+            <Link to="/matches" className="text-sm text-slate-600">
+              Matches
+            </Link>
+            <Link to="/groups" className="text-sm text-slate-600">
+              Groups
+            </Link>
             <Link to="/profile" className="text-sm text-slate-600">
               Profile
             </Link>

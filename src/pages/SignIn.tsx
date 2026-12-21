@@ -4,6 +4,7 @@ import { startUrl } from '../api/auth'
 import { useAuth } from '../auth/AuthContext'
 import {
   clearRedirect,
+  isRememberedFlowPath,
   rememberRedirect,
   safeRedirectTarget,
 } from '../auth/redirect'
@@ -19,25 +20,26 @@ export function SignIn() {
   const state = (location.state ?? {}) as SignInLocationState
   const shownNotice = state.notice ?? notice
   const from = state.from
-  // Only invite links need to survive the OIDC round-trip; normal routes keep
-  // using router state and leave storage untouched.
-  const invitePath =
-    typeof from === 'string' && from.startsWith('/join/') ? from : null
+  // Invite and match-share links need to survive the OIDC round-trip; normal
+  // routes keep using router state and leave storage untouched.
+  const flowPath =
+    typeof from === 'string' && isRememberedFlowPath(from) ? from : null
 
   useEffect(() => {
     if (status === 'loading') {
       return
     }
 
-    if (status === 'unauthenticated' && invitePath) {
-      rememberRedirect(invitePath)
+    if (status === 'unauthenticated' && flowPath) {
+      rememberRedirect(flowPath)
       return
     }
 
     // Reaching the sign-in screen any other way abandons any earlier invite
-    // flow, so drop its remembered path instead of replaying it later.
+    // or share-link flow, so drop its remembered path instead of replaying it
+    // later.
     clearRedirect()
-  }, [invitePath, status])
+  }, [flowPath, status])
 
   if (status === 'loading') {
     return (

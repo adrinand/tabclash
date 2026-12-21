@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   clearRedirect,
   consumeRedirect,
+  consumeRedirectTarget,
   rememberRedirect,
   safeRedirectTarget,
 } from './redirect'
@@ -55,5 +56,19 @@ describe('remembered redirects', () => {
     rememberRedirect('/join/tok-1')
     clearRedirect()
     expect(sessionStorage.length).toBe(0)
+  })
+
+  it('lifts a share-link join side into navigation state', () => {
+    rememberRedirect('/m/share-tok?join=B')
+    expect(consumeRedirectTarget()).toEqual({
+      path: '/m/share-tok',
+      autoJoinSide: 'B',
+    })
+    expect(consumeRedirectTarget()).toBeNull()
+  })
+
+  it('keeps invite paths unchanged', () => {
+    rememberRedirect('/join/tok-1')
+    expect(consumeRedirectTarget()).toEqual({ path: '/join/tok-1' })
   })
 })

@@ -178,7 +178,7 @@ describe('group onboarding', () => {
       throw new Error(`unexpected request: ${url}`)
     })
 
-    renderAt('/')
+    renderAt('/groups')
 
     expect(await screen.findByText('Demo Group')).toBeInTheDocument()
     await user.click(screen.getByRole('link', { name: 'Create group' }))
@@ -352,6 +352,12 @@ describe('group page', () => {
     const fetchMock = mockFetch((url, init) => {
       if (url === '/api/me') return json(baseMe)
       if (url === '/api/groups/group-1') return json(group)
+      if (url === '/api/groups/group-1/members') {
+        return json({ members: ownerMembers() })
+      }
+      if (url === '/api/groups/group-1/matches') {
+        return json({ matches: [], next_cursor: null })
+      }
       if (
         url === '/api/groups/group-1/members/user-1' &&
         init?.method === 'DELETE'
@@ -391,7 +397,7 @@ describe('group page', () => {
       ).toBe(true)
     })
     expect(
-      await screen.findByRole('heading', { name: 'Welcome, Ana' }),
+      await screen.findByRole('heading', { name: 'Your groups' }),
     ).toBeInTheDocument()
   })
 
@@ -400,6 +406,12 @@ describe('group page', () => {
       if (url === '/api/me') return json(baseMe)
       if (url === '/api/groups/group-1') {
         return json(groupDetail({ role: 'owner', invite: null }))
+      }
+      if (url === '/api/groups/group-1/members') {
+        return json({ members: ownerMembers() })
+      }
+      if (url === '/api/groups/group-1/matches') {
+        return json({ matches: [], next_cursor: null })
       }
       throw new Error(`unexpected request: ${url}`)
     })
@@ -651,6 +663,39 @@ describe('group settings', () => {
     ).toBeInTheDocument()
   })
 
+  it('saves the role-based admins-only match creation policy', async () => {
+    const user = userEvent.setup()
+    let patchBody: unknown = null
+    const current = groupDetail({ role: 'owner' })
+
+    mockFetch((url, init) => {
+      if (url === '/api/me') return json(baseMe)
+      if (url === '/api/groups/group-1' && init?.method === 'PATCH') {
+        patchBody = jsonBody(init)
+        return json(current)
+      }
+      if (url === '/api/groups/group-1') return json(current)
+      if (url === '/api/groups/group-1/members') {
+        return json({ members: ownerMembers() })
+      }
+      throw new Error(`unexpected request: ${url}`)
+    })
+
+    renderAt('/groups/group-1/settings')
+    await screen.findByRole('heading', { name: 'Group settings' })
+
+    await user.click(screen.getByLabelText('Who can create matches'))
+    await user.click(
+      screen.getByRole('option', { name: 'Admins and owners only' }),
+    )
+    await user.click(screen.getByRole('button', { name: 'Save settings' }))
+
+    expect(await screen.findByText('Settings saved.')).toBeInTheDocument()
+    expect(patchBody).toMatchObject({
+      settings: { match_creation: 'admins' },
+    })
+  })
+
   it('blocks saving when no sport is enabled', async () => {
     const user = userEvent.setup()
     const fetchMock = mockFetch((url) => {
@@ -763,7 +808,7 @@ describe('group settings', () => {
     await user.click(deleteButton)
 
     expect(
-      await screen.findByRole('heading', { name: 'Welcome, Ana' }),
+      await screen.findByRole('heading', { name: 'Your groups' }),
     ).toBeInTheDocument()
   })
 })

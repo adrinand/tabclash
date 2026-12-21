@@ -3,20 +3,26 @@ import { AppLayout } from './App'
 import { RequireAuth } from './auth/RequireAuth'
 import { AuthCallback } from './pages/AuthCallback'
 import { CreateGroup } from './pages/CreateGroup'
+import { CreateMatch } from './pages/CreateMatch'
 import { GroupMembers } from './pages/GroupMembers'
 import { GroupPage } from './pages/GroupPage'
 import { GroupSettings } from './pages/GroupSettings'
+import { GroupsPage } from './pages/GroupsPage'
 import { Home } from './pages/Home'
 import { JoinGroup } from './pages/JoinGroup'
+import { MatchDetail } from './pages/MatchDetail'
+import { MatchesPage } from './pages/MatchesPage'
 import { MergeConfirm } from './pages/MergeConfirm'
-import { Onboarding } from './pages/Onboarding'
+import { GroupsOnboarding } from './pages/GroupsOnboarding'
 import { Profile } from './pages/Profile'
+import { SharePreview } from './pages/SharePreview'
 import { SignIn } from './pages/SignIn'
 
 export const routes = [
   { path: '/signin', element: <SignIn /> },
   { path: '/auth/callback/:provider', element: <AuthCallback /> },
   { path: '/auth/merge', element: <MergeConfirm /> },
+  { path: '/m/:token', element: <SharePreview /> },
   {
     element: <RequireAuth />,
     children: [
@@ -24,7 +30,11 @@ export const routes = [
         element: <AppLayout />,
         children: [
           { index: true, element: <Home /> },
-          { path: 'onboarding', element: <Onboarding /> },
+          { path: 'onboarding', element: <GroupsOnboarding /> },
+          { path: 'matches', element: <MatchesPage /> },
+          { path: 'matches/new', element: <CreateMatch /> },
+          { path: 'matches/:id', element: <MatchDetail /> },
+          { path: 'groups', element: <GroupsPage /> },
           { path: 'groups/new', element: <CreateGroup /> },
           { path: 'profile', element: <Profile /> },
           { path: 'groups/:id', element: <GroupPage /> },

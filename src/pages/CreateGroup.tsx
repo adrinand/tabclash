@@ -6,7 +6,7 @@ export function CreateGroup() {
     <main className="mx-auto max-w-md space-y-6 px-4 py-8">
       <div>
         <Link
-          to="/"
+          to="/groups"
           className="text-sm text-slate-600 underline transition-colors hover:text-slate-900"
         >
           Back to your groups

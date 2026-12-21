@@ -11,7 +11,7 @@ type State =
   | { status: 'has_groups' }
   | { status: 'error'; message: string }
 
-export function Onboarding() {
+export function GroupsOnboarding() {
   const { me, refresh } = useAuth()
   const [state, setState] = useState<State>({ status: 'loading' })
 
@@ -98,7 +98,7 @@ export function Onboarding() {
   }
 
   if (state.status === 'has_groups') {
-    return <Navigate to="/" replace />
+    return <Navigate to="/groups" replace />
   }
 
   return (

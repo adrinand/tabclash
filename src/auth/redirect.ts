@@ -80,7 +80,15 @@ export function clearRedirect(): void {
   }
 }
 
-/** Returns a remembered invite path without clearing it. */
+/**
+ * Paths that start a flow which must survive the OIDC round-trip: group invite
+ * links and match share links.
+ */
+export function isRememberedFlowPath(path: string): boolean {
+  return path.startsWith('/join/') || path.startsWith('/m/')
+}
+
+/** Returns a remembered invite or share path without clearing it. */
 export function peekRedirect(): string | null {
   try {
     const stored = sessionStorage.getItem(REDIRECT_KEY)
@@ -90,7 +98,7 @@ export function peekRedirect(): string | null {
     }
 
     const target = safeRedirectTarget(stored)
-    return target.startsWith('/join/') ? target : null
+    return isRememberedFlowPath(target) ? target : null
   } catch {
     return null
   }
@@ -101,4 +109,37 @@ export function consumeRedirect(): string | null {
   const target = peekRedirect()
   clearRedirect()
   return target
+}
+
+export interface RedirectTarget {
+  path: string
+  autoJoinSide?: 'A' | 'B'
+}
+
+/**
+ * Consumes a remembered join/share path. For share links, the chosen side is
+ * lifted out of the URL into navigation state so only the explicit post-sign-in
+ * continuation can trigger an automatic join; a crafted `?join=` query cannot.
+ */
+export function consumeRedirectTarget(): RedirectTarget | null {
+  const target = consumeRedirect()
+  if (!target) {
+    return null
+  }
+
+  const url = new URL(target, window.location.origin)
+  if (!url.pathname.startsWith('/m/')) {
+    return { path: target }
+  }
+
+  const side = url.searchParams.get('join')
+  if (side !== 'A' && side !== 'B') {
+    return { path: target }
+  }
+
+  url.searchParams.delete('join')
+  return {
+    path: `${url.pathname}${url.search}${url.hash}`,
+    autoJoinSide: side,
+  }
 }

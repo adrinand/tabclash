@@ -40,9 +40,11 @@ The Vite dev server serves the app and proxies `/api` to `VITE_API_URL` (default
 ## Project layout
 
 - `src/main.tsx` — app entry, wraps the router in `AuthProvider`.
-- `src/router.tsx` — routes: `/signin`, `/auth/callback/:provider`, `/auth/merge`, guarded `/`, `/onboarding` and `/profile`.
+- `src/router.tsx` — public `/signin`, `/auth/callback/:provider`, `/auth/merge` and `/m/:token`; guarded `/` (home with New match), `/matches`, `/matches/new`, `/matches/:id`, `/groups`, `/groups/new`, `/groups/:id`, `/groups/:id/members`, `/groups/:id/settings`, `/onboarding`, `/profile` and `/join/:token`.
 - `src/auth/` — `AuthContext` (session cookie via `GET /api/me`; pending merge token kept in memory only) and `RequireAuth` route guard.
-- `src/pages/` — sign-in, OAuth callback, merge confirmation, groups home, onboarding and profile screens.
+- `src/pages/` — sign-in, OAuth callback, merge confirmation, home, match creation/list/detail, public share preview, groups, group settings/members, onboarding and profile screens.
+- `src/components/` — shared match list/cards, score result form, share link panel and QR code, group match feed and form controls.
+- `src/hooks/` — reusable hooks, including `useMatchStream` for SSE live match updates (REST refetch on open and on each `match_updated` signal).
 - `src/api/client.ts` — thin `fetch` wrapper: sends credentials, unwraps the API contract's `{"error": {"code", "message"}}` envelope into an `ApiError`.
 - `src/api/*.ts` — endpoint helpers and contract types.
 - `src/**/*.test.ts(x)` — Vitest tests, `src/test/setup.ts` loads jest-dom matchers.

@@ -48,7 +48,7 @@ describe('authentication flows', () => {
       throw new Error(`unexpected request: ${url}`)
     })
 
-    renderAt('/')
+    renderAt('/groups')
 
     expect(await screen.findByText('Demo Group')).toBeInTheDocument()
     expect(
@@ -61,21 +61,32 @@ describe('authentication flows', () => {
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
   })
 
-  it('sends a signed-in user with no groups to onboarding', async () => {
+  it('shows the home screen with New match even when the user has no groups', async () => {
     mockFetch((url) => {
       if (url === '/api/me') return json(me)
-      if (url === '/api/groups') return json({ groups: [] })
       throw new Error(`unexpected request: ${url}`)
     })
 
     renderAt('/')
 
     expect(
-      await screen.findByRole('heading', { name: 'Welcome, Ana' }),
+      await screen.findByRole('heading', { name: 'Play' }),
     ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'New match' })).toHaveAttribute(
+      'href',
+      '/matches/new',
+    )
+    expect(screen.getByRole('link', { name: 'Matches' })).toHaveAttribute(
+      'href',
+      '/matches',
+    )
+    expect(screen.getByRole('link', { name: 'Groups' })).toHaveAttribute(
+      'href',
+      '/groups',
+    )
   })
 
-  it('finishes sign-in from the callback and lands on groups', async () => {
+  it('finishes sign-in from the callback and lands on the home screen', async () => {
     let signedIn = false
     const fetchMock = mockFetch((url) => {
       if (url === '/api/me') return signedIn ? json(me) : unauthorized()
@@ -89,7 +100,9 @@ describe('authentication flows', () => {
 
     renderAt('/auth/callback/google?code=abc&state=xyz')
 
-    expect(await screen.findByText('Demo Group')).toBeInTheDocument()
+    expect(
+      await screen.findByRole('link', { name: 'New match' }),
+    ).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/auth/google/callback?code=abc&state=xyz',
       expect.objectContaining({ credentials: 'include' }),
@@ -129,7 +142,9 @@ describe('authentication flows', () => {
 
     renderAt('/auth/callback/google?code=abc&state=xyz')
 
-    expect(await screen.findByText('Demo Group')).toBeInTheDocument()
+    expect(
+      await screen.findByRole('link', { name: 'New match' }),
+    ).toBeInTheDocument()
 
     for (const resolve of pendingInitialChecks) {
       resolve(unauthorized())
@@ -140,7 +155,7 @@ describe('authentication flows', () => {
         screen.getByRole('button', { name: 'Sign out' }),
       ).toBeInTheDocument()
     })
-    expect(screen.getByText('Demo Group')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'New match' })).toBeInTheDocument()
   })
 
   it('confirms a pending merge and shows the linked identities', async () => {
@@ -372,10 +387,10 @@ describe('authentication flows', () => {
 
     renderAt('/onboarding')
 
-    expect(await screen.findByText('Demo Group')).toBeInTheDocument()
     expect(
-      screen.getByRole('heading', { name: 'Your groups' }),
+      await screen.findByRole('heading', { name: 'Your groups' }),
     ).toBeInTheDocument()
+    expect(screen.getByText('Demo Group')).toBeInTheDocument()
   })
 
   it('signs the user out and returns to the sign-in screen', async () => {
@@ -423,6 +438,6 @@ describe('authentication flows', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Could not sign out',
     )
-    expect(screen.getByText('Demo Group')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'New match' })).toBeInTheDocument()
   })
 })

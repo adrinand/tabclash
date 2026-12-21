@@ -9,7 +9,11 @@ import {
 import { completeSignIn, isAuthProvider } from '../api/auth'
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
-import { clearRedirect, consumeRedirect, peekRedirect } from '../auth/redirect'
+import {
+  clearRedirect,
+  consumeRedirectTarget,
+  peekRedirect,
+} from '../auth/redirect'
 
 function errorMessage(caught: unknown): string {
   if (caught instanceof ApiError) {
@@ -65,7 +69,18 @@ export function AuthCallback() {
         }
 
         await refresh()
-        navigate(consumeRedirect() ?? '/', { replace: true })
+        const target = consumeRedirectTarget()
+        if (target) {
+          navigate(target.path, {
+            replace: true,
+            state: target.autoJoinSide
+              ? { autoJoinSide: target.autoJoinSide }
+              : undefined,
+          })
+          return
+        }
+
+        navigate('/', { replace: true })
       } catch (caught) {
         // Keep a remembered invite path so the user can retry sign-in and land
         // back on the invitation.
