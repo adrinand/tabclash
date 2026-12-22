@@ -39,8 +39,6 @@ export function safeRedirectTarget(from: string | undefined): string {
     return '/'
   }
 
-  // Re-check the normalized path: inputs such as `/.//evil.com` or
-  // `/%2e//evil.com` become protocol-relative after URL resolution.
   if (
     !decodedPath.startsWith('/') ||
     decodedPath.startsWith('//') ||
@@ -76,7 +74,7 @@ export function clearRedirect(): void {
   try {
     sessionStorage.removeItem(REDIRECT_KEY)
   } catch {
-    // Storage can be unavailable (private mode); nothing to clear.
+
   }
 }
 
