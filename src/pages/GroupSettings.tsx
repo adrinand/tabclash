@@ -36,7 +36,7 @@ const BEST_OF_OPTIONS: Record<Sport, BestOf[]> = {
 
 const MATCH_CREATION_LABELS: Record<MatchCreationPolicy, string> = {
   members: 'Any member',
-  participants_only: 'Only match participants',
+  admins: 'Admins and owners only',
 }
 
 const INVITE_POLICY_LABELS: Record<InvitePolicy, string> = {
@@ -411,7 +411,7 @@ function SettingsContent({
     )
 
     if (done) {
-      navigate('/', { replace: true })
+      navigate('/groups', { replace: true })
       return
     }
 

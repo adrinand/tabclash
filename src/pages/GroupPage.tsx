@@ -4,6 +4,7 @@ import { ApiError } from '../api/client'
 import { getGroup, removeMember } from '../api/groups'
 import type { GroupDetail, GroupRole } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
+import { GroupMatchesFeed } from '../components/GroupMatchesFeed'
 
 const ROLE_LABELS: Record<GroupRole, string> = {
   owner: 'Owner',
@@ -93,7 +94,7 @@ export function GroupPage() {
           {state.message}
         </p>
         <Link
-          to="/"
+          to="/groups"
           className="text-sm underline transition-colors hover:text-slate-900"
         >
           Back to your groups
@@ -125,7 +126,7 @@ export function GroupPage() {
 
     try {
       await removeMember(group.id, me.id)
-      navigate('/', { replace: true })
+      navigate('/groups', { replace: true })
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) {
         await refresh()
@@ -146,7 +147,7 @@ export function GroupPage() {
     <main className="mx-auto max-w-md space-y-6 px-4 py-6">
       <div>
         <Link
-          to="/"
+          to="/groups"
           className="text-sm text-slate-600 underline transition-colors hover:text-slate-900"
         >
           Back to groups
@@ -246,11 +247,7 @@ export function GroupPage() {
         )}
       </section>
 
-      <section className="rounded-lg border border-dashed border-slate-300 px-4 py-3">
-        <p className="text-sm text-slate-500">
-          Matches and the group leaderboard arrive in a later update.
-        </p>
-      </section>
+      <GroupMatchesFeed key={group.id} group={group} />
 
       {group.role === 'owner' ? (
         <p className="text-xs text-slate-500">

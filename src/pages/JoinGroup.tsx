@@ -74,7 +74,7 @@ function JoinGroupForToken({ token }: { token: string }) {
         {state.message}
       </p>
       <Link
-        to="/"
+        to="/groups"
         replace
         className="text-sm underline transition-colors hover:text-slate-900"
       >
