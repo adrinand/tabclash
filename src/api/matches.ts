@@ -1,11 +1,11 @@
 import { apiRequest } from './client'
 import type {
+  DisputeResponse,
   MatchDetail,
   MatchFormat,
   MatchPage,
-  MatchPreview,
   MatchResultResponse,
-  MatchShareResponse,
+  MatchScore,
   MatchSide,
   MatchState,
   Sport,
@@ -16,7 +16,8 @@ const jsonHeaders = { 'Content-Type': 'application/json' }
 export interface CreateMatchInput {
   sport: Sport
   format: MatchFormat
-  best_of?: number
+  best_of: number
+  friendly?: boolean
 }
 
 export interface MatchListParams {
@@ -31,6 +32,11 @@ export interface MatchListParams {
 export interface SubmitResultInput {
   final: number[]
   games?: number[][]
+}
+
+export interface EditMatchInput {
+  score?: MatchScore
+  state?: 'pending' | 'valid' | 'voided'
 }
 
 function matchListQuery(params: MatchListParams): string {
@@ -78,16 +84,6 @@ export async function createGroupMatch(
   )) as MatchDetail
 }
 
-export async function createGeneralMatch(
-  input: CreateMatchInput,
-): Promise<MatchDetail> {
-  return (await apiRequest('/api/matches', {
-    method: 'POST',
-    headers: jsonHeaders,
-    body: JSON.stringify(input),
-  })) as MatchDetail
-}
-
 export async function listGroupMatches(
   groupID: string,
   params: MatchListParams = {},
@@ -132,46 +128,19 @@ export async function getMatch(matchID: string): Promise<MatchDetail> {
   )) as MatchDetail
 }
 
-export async function shareMatch(
-  matchID: string,
-  regenerate = false,
-): Promise<MatchShareResponse> {
-  return (await apiRequest(
-    `/api/matches/${encodeURIComponent(matchID)}/share`,
-    {
-      method: 'POST',
-      headers: jsonHeaders,
-      body: JSON.stringify({ regenerate }),
-    },
-  )) as MatchShareResponse
-}
-
 export function matchStreamPath(matchID: string): string {
   return `/api/matches/${encodeURIComponent(matchID)}/stream`
 }
 
-export function sharedMatchStreamPath(token: string): string {
-  return `/api/matches/share/${encodeURIComponent(token)}/stream`
-}
-
-export async function previewSharedMatch(token: string): Promise<MatchPreview> {
-  return (await apiRequest(
-    `/api/matches/share/${encodeURIComponent(token)}`,
-  )) as MatchPreview
-}
-
-export async function joinSharedMatch(
-  token: string,
+export async function joinMatch(
+  matchID: string,
   side: MatchSide,
 ): Promise<MatchDetail> {
-  return (await apiRequest(
-    `/api/matches/share/${encodeURIComponent(token)}/join`,
-    {
-      method: 'POST',
-      headers: jsonHeaders,
-      body: JSON.stringify({ side }),
-    },
-  )) as MatchDetail
+  return (await apiRequest(`/api/matches/${encodeURIComponent(matchID)}/join`, {
+    method: 'POST',
+    headers: jsonHeaders,
+    body: JSON.stringify({ side }),
+  })) as MatchDetail
 }
 
 export async function submitMatchResult(
@@ -186,4 +155,53 @@ export async function submitMatchResult(
       body: JSON.stringify(input),
     },
   )) as MatchResultResponse
+}
+
+export async function confirmMatch(
+  matchID: string,
+): Promise<MatchResultResponse> {
+  return (await apiRequest(
+    `/api/matches/${encodeURIComponent(matchID)}/confirm`,
+    { method: 'POST', headers: jsonHeaders },
+  )) as MatchResultResponse
+}
+
+export async function disputeMatch(
+  matchID: string,
+  reason = '',
+): Promise<DisputeResponse> {
+  const trimmed = reason.trim()
+  return (await apiRequest(
+    `/api/matches/${encodeURIComponent(matchID)}/dispute`,
+    {
+      method: 'POST',
+      headers: jsonHeaders,
+      body: JSON.stringify(trimmed ? { reason: trimmed } : {}),
+    },
+  )) as DisputeResponse
+}
+
+export async function resolveMatch(
+  matchID: string,
+  resolution: 'valid' | 'voided',
+): Promise<MatchResultResponse> {
+  return (await apiRequest(
+    `/api/matches/${encodeURIComponent(matchID)}/resolve`,
+    {
+      method: 'POST',
+      headers: jsonHeaders,
+      body: JSON.stringify({ resolution }),
+    },
+  )) as MatchResultResponse
+}
+
+export async function editMatch(
+  matchID: string,
+  input: EditMatchInput,
+): Promise<MatchDetail> {
+  return (await apiRequest(`/api/matches/${encodeURIComponent(matchID)}`, {
+    method: 'PATCH',
+    headers: jsonHeaders,
+    body: JSON.stringify(input),
+  })) as MatchDetail
 }

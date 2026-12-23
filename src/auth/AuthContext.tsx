@@ -8,9 +8,10 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { getMe } from '../api/account'
+import { getMe, setTimezone } from '../api/account'
 import { ApiError } from '../api/client'
 import type { Me } from '../api/types'
+import { detectBrowserTimezone, hasChosenTimezone } from './preferences'
 
 export type AuthStatus =
   'loading' | 'authenticated' | 'unauthenticated' | 'error'
@@ -34,6 +35,26 @@ interface AuthContextValue {
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
+
+async function withDetectedTimezone(nextMe: Me): Promise<Me> {
+  if (nextMe.timezone !== 'UTC' || hasChosenTimezone(nextMe.id)) {
+    return nextMe
+  }
+  const browserZone = detectBrowserTimezone()
+  if (
+    !browserZone ||
+    browserZone === 'UTC' ||
+    browserZone === 'Etc/UTC' ||
+    browserZone === nextMe.timezone
+  ) {
+    return nextMe
+  }
+  try {
+    return await setTimezone(browserZone)
+  } catch {
+    return nextMe
+  }
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>('loading')
@@ -82,7 +103,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const seq = ++requestSeq.current
 
     try {
-      const nextMe = await getMe()
+      const nextMe = await withDetectedTimezone(await getMe())
 
       if (seq === requestSeq.current) {
         applyLoaded(nextMe)
@@ -105,7 +126,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const seq = ++requestSeq.current
 
     getMe().then(
-      (nextMe) => {
+      async (loadedMe) => {
+        const nextMe = await withDetectedTimezone(loadedMe)
         if (active && seq === requestSeq.current) applyLoaded(nextMe)
       },
       (caught: unknown) => {

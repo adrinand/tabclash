@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   clearRedirect,
   consumeRedirect,
-  consumeRedirectTarget,
+  isRememberedFlowPath,
   rememberRedirect,
   safeRedirectTarget,
 } from './redirect'
@@ -46,10 +46,20 @@ describe('remembered redirects', () => {
     expect(consumeRedirect()).toBeNull()
   })
 
-  it('ignores and clears a remembered non-invite path', () => {
+  it('remembers authenticated match links', () => {
+    rememberRedirect('/matches/match-1')
+    expect(consumeRedirect()).toBe('/matches/match-1')
+  })
+
+  it('ignores and clears a remembered non-flow path', () => {
     sessionStorage.setItem('tabclash:redirect', '/profile')
     expect(consumeRedirect()).toBeNull()
     expect(sessionStorage.length).toBe(0)
+  })
+
+  it('ignores removed public share links', () => {
+    sessionStorage.setItem('tabclash:redirect', '/m/share-tok')
+    expect(consumeRedirect()).toBeNull()
   })
 
   it('clears a remembered path', () => {
@@ -58,17 +68,11 @@ describe('remembered redirects', () => {
     expect(sessionStorage.length).toBe(0)
   })
 
-  it('lifts a share-link join side into navigation state', () => {
-    rememberRedirect('/m/share-tok?join=B')
-    expect(consumeRedirectTarget()).toEqual({
-      path: '/m/share-tok',
-      autoJoinSide: 'B',
-    })
-    expect(consumeRedirectTarget()).toBeNull()
-  })
-
-  it('keeps invite paths unchanged', () => {
-    rememberRedirect('/join/tok-1')
-    expect(consumeRedirectTarget()).toEqual({ path: '/join/tok-1' })
+  it('identifies remembered flow paths', () => {
+    expect(isRememberedFlowPath('/join/tok')).toBe(true)
+    expect(isRememberedFlowPath('/matches/match-1')).toBe(true)
+    expect(isRememberedFlowPath('/matches')).toBe(true)
+    expect(isRememberedFlowPath('/m/token')).toBe(false)
+    expect(isRememberedFlowPath('/profile')).toBe(false)
   })
 })

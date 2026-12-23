@@ -1,30 +1,24 @@
-import {
-  act,
-  cleanup,
-  fireEvent,
-  screen,
-  waitFor,
-} from '@testing-library/react'
+import { act, cleanup, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   GroupDetail,
-  GroupMember,
+  Match,
   MatchDetail,
-  MatchPreview,
+  MatchSnapshot,
 } from '../api/types'
-import {
-  json,
-  me as baseMe,
-  mockFetch,
-  renderAt,
-  unauthorized,
-} from '../test/harness'
+import { appDefaults, json, me, mockFetch, renderAt } from '../test/harness'
+
+beforeEach(() => {
+  vi.stubGlobal('EventSource', FakeEventSource)
+})
 
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
   sessionStorage.clear()
+  localStorage.clear()
   FakeEventSource.instances = []
 })
 
@@ -35,7 +29,7 @@ class FakeEventSource {
   readonly withCredentials: boolean
   onopen: ((event: Event) => void) | null = null
   onerror: ((event: Event) => void) | null = null
-  readyState = 1
+  readyState = 0
   closed = false
   private listeners = new Map<string, EventListenerOrEventListenerObject[]>()
 
@@ -49,9 +43,7 @@ class FakeEventSource {
     type: string,
     listener: EventListenerOrEventListenerObject | null,
   ) {
-    if (!listener) {
-      return
-    }
+    if (!listener) return
     const current = this.listeners.get(type) ?? []
     current.push(listener)
     this.listeners.set(type, current)
@@ -62,17 +54,20 @@ class FakeEventSource {
     this.readyState = 2
   }
 
-  emitError(terminal = true) {
-    this.readyState = terminal ? 2 : 0
-    this.onerror?.(new Event('error'))
-  }
-
   emitOpen() {
+    this.readyState = 1
     this.onopen?.(new Event('open'))
   }
 
-  emitMatchUpdated(data: string) {
-    const event = new MessageEvent('match_updated', { data })
+  emitError() {
+    this.readyState = 2
+    this.onerror?.(new Event('error'))
+  }
+
+  emitSnapshot(snapshot: MatchSnapshot) {
+    const event = new MessageEvent('match_updated', {
+      data: JSON.stringify(snapshot),
+    })
     for (const listener of this.listeners.get('match_updated') ?? []) {
       if (typeof listener === 'function') {
         listener(event)
@@ -87,6 +82,14 @@ function activeStream(): FakeEventSource {
   const active = FakeEventSource.instances.filter((source) => !source.closed)
   expect(active).toHaveLength(1)
   return active[0] as FakeEventSource
+}
+
+function jsonBody(init?: RequestInit): unknown {
+  return JSON.parse(String(init?.body ?? 'null'))
+}
+
+function apiError(status: number, code: string, message: string): Response {
+  return json({ error: { code, message } }, status)
 }
 
 const defaultSettings: GroupDetail['settings'] = {
@@ -110,281 +113,142 @@ function groupDetail(overrides: Partial<GroupDetail> = {}): GroupDetail {
   }
 }
 
-function members(): GroupMember[] {
-  return [
-    {
-      user_id: 'user-1',
-      name: 'Ana',
-      avatar: null,
-      role: 'member',
-      joined_at: '2026-12-20T10:00:00Z',
-    },
-    {
-      user_id: 'user-2',
-      name: 'Ben',
-      avatar: null,
-      role: 'member',
-      joined_at: '2026-12-20T10:01:00Z',
-    },
-  ]
-}
-
-function matchDetail(overrides: Partial<MatchDetail> = {}): MatchDetail {
+function matchList(overrides: Partial<Match> = {}): Match {
   return {
     id: 'match-1',
-    group_id: null,
-    created_by: 'user-1',
+    group_id: 'group-1',
+    created_by: 'user-2',
+    submitted_by: null,
     sport: 'foosball',
     format: 'singles',
     state: 'open',
     best_of: 1,
     score: null,
-    general_excluded: false,
+    friendly: false,
+    has_open_dispute: false,
+    revision: 1,
     created_at: '2026-12-21T10:00:00Z',
     submitted_at: null,
     valid_at: null,
     participants: [
       {
-        user_id: 'user-1',
-        name: 'Ana',
+        user_id: 'user-2',
+        name: 'Ben',
         avatar: null,
         side: 'A',
         accepted_at: '2026-12-21T10:00:00Z',
       },
     ],
     open_slots: ['B'],
-    share: {
-      token: 'share-t1',
-      url: 'https://tabclash.party/m/share-t1',
-    },
+    ...overrides,
+  }
+}
+
+function matchDetail(overrides: Partial<MatchDetail> = {}): MatchDetail {
+  return {
+    ...matchList(),
     events: [
       {
         id: 'event-1',
         type: 'created',
-        actor_id: 'user-1',
-        data: {},
+        actor_id: 'user-2',
+        data: { friendly: false },
         created_at: '2026-12-21T10:00:00Z',
       },
     ],
+    open_dispute: null,
     ...overrides,
   }
 }
 
-function fullMatch(overrides: Partial<MatchDetail> = {}): MatchDetail {
+function fullPending(overrides: Partial<MatchDetail> = {}): MatchDetail {
   return matchDetail({
+    state: 'pending',
+    submitted_by: 'user-2',
+    submitted_at: '2026-12-21T10:20:00Z',
+    score: { final: [10, 7] },
     participants: [
       {
-        user_id: 'user-1',
-        name: 'Ana',
+        user_id: 'user-2',
+        name: 'Ben',
         avatar: null,
         side: 'A',
         accepted_at: '2026-12-21T10:00:00Z',
       },
       {
-        user_id: 'user-2',
-        name: 'Ben',
-        avatar: null,
-        side: 'B',
-        accepted_at: '2026-12-21T10:05:00Z',
-      },
-    ],
-    open_slots: [],
-    ...overrides,
-  })
-}
-
-function preview(overrides: Partial<MatchPreview> = {}): MatchPreview {
-  return {
-    sport: 'foosball',
-    format: 'singles',
-    best_of: 1,
-    state: 'open',
-    group: null,
-    participants: [
-      {
         user_id: 'user-1',
         name: 'Ana',
         avatar: null,
-        side: 'A',
+        side: 'B',
+        accepted_at: '2026-12-21T10:01:00Z',
       },
     ],
-    open_slots: ['B'],
-    ...overrides,
-  }
-}
-
-function jsonBody(init?: RequestInit): unknown {
-  return JSON.parse(String(init?.body ?? 'null'))
-}
-
-function clickTimes(label: string, count: number) {
-  const button = screen.getByRole('button', { name: label })
-  for (let index = 0; index < count; index += 1) {
-    fireEvent.click(button)
-  }
-}
-
-describe('match creation', () => {
-  it('creates a general match with defaults and opens the match with a share link', async () => {
-    const user = userEvent.setup()
-    let posted: unknown = null
-    const created = matchDetail()
-
-    mockFetch((url, init) => {
-      if (url === '/api/me') return json(baseMe)
-      if (url === '/api/groups') return json({ groups: [] })
-      if (url === '/api/matches' && init?.method === 'POST') {
-        posted = jsonBody(init)
-        return json(created, 201)
-      }
-      if (url === '/api/matches/match-1') return json(created)
-      throw new Error(`unexpected request: ${url}`)
-    })
-
-    renderAt('/matches/new')
-
-    expect(
-      await screen.findByRole('heading', { name: 'New match' }),
-    ).toBeInTheDocument()
-
-    const createButton = screen.getByRole('button', { name: 'Create match' })
-    await waitFor(() => expect(createButton).toBeEnabled())
-    await user.click(createButton)
-
-    expect(
-      await screen.findByRole('heading', { name: 'Foosball · Singles' }),
-    ).toBeInTheDocument()
-    expect(posted).toEqual({
-      sport: 'foosball',
-      format: 'singles',
-      best_of: 1,
-    })
-    expect(screen.getByLabelText('Match share link URL')).toHaveValue(
-      created.share.url,
-    )
-    expect(
-      screen.getByRole('img', { name: 'QR code for the match share link' }),
-    ).toBeInTheDocument()
-  })
-
-  it('preselects a group and enforces its fixed best-of and disabled sports', async () => {
-    const user = userEvent.setup()
-    let posted: unknown = null
-    const group = groupDetail({
-      settings: {
-        ...defaultSettings,
-        sports: {
-          foosball: { enabled: true, best_of: 5 },
-          table_tennis: { enabled: false, best_of: 'any' },
-        },
+    open_slots: [],
+    events: [
+      {
+        id: 'event-1',
+        type: 'created',
+        actor_id: 'user-2',
+        data: { friendly: false },
+        created_at: '2026-12-21T10:00:00Z',
       },
-    })
-    const created = matchDetail({ group_id: 'group-1', best_of: 5 })
-
-    mockFetch((url, init) => {
-      if (url === '/api/me') return json(baseMe)
-      if (url === '/api/groups') {
-        return json({
-          groups: [
-            {
-              id: 'group-1',
-              name: 'Demo Group',
-              description: '',
-              role: 'member',
-            },
-          ],
-        })
-      }
-      if (url === '/api/groups/group-1') return json(group)
-      if (url === '/api/groups/group-1/matches' && init?.method === 'POST') {
-        posted = jsonBody(init)
-        return json(created, 201)
-      }
-      if (url === '/api/matches/match-1') return json(created)
-      throw new Error(`unexpected request: ${url}`)
-    })
-
-    renderAt('/matches/new?group=group-1')
-
-    expect(
-      await screen.findByText('Best of 5 (fixed by the group)'),
-    ).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Table tennis' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Foosball' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
-
-    await user.click(screen.getByRole('button', { name: 'Doubles' }))
-    await user.click(screen.getByRole('button', { name: 'Create match' }))
-
-    expect(
-      await screen.findByText('Best of 5 · Group match'),
-    ).toBeInTheDocument()
-    expect(posted).toEqual({
-      sport: 'foosball',
-      format: 'doubles',
-      best_of: 5,
-    })
+      {
+        id: 'event-2',
+        type: 'submitted',
+        actor_id: 'user-2',
+        data: {},
+        created_at: '2026-12-21T10:20:00Z',
+      },
+    ],
+    ...overrides,
   })
+}
 
-  it('lets the creator choose best-of when the group leaves the sport open', async () => {
+function compactFrom(match: MatchDetail, revision: number) {
+  return {
+    match_id: match.id,
+    state: match.state,
+    revision,
+    match: {
+      score: match.score,
+      submitted_by: match.submitted_by,
+      submitted_at: match.submitted_at,
+      participants: match.participants.map((p) => ({
+        user_id: p.user_id,
+        name: p.name,
+        side: p.side,
+      })),
+      open_slots: match.open_slots,
+      has_open_dispute: match.has_open_dispute,
+      events: match.events.map((e) => ({
+        id: e.id,
+        type: e.type,
+        actor_id: e.actor_id,
+        created_at: e.created_at,
+      })),
+    },
+  }
+}
+
+describe('group match creation', () => {
+  it('creates a friendly group match and opens it', async () => {
     const user = userEvent.setup()
     let posted: unknown = null
-    const group = groupDetail()
-    const created = matchDetail({ group_id: 'group-1', best_of: 3 })
-
-    mockFetch((url, init) => {
-      if (url === '/api/me') return json(baseMe)
-      if (url === '/api/groups') {
-        return json({
-          groups: [
-            {
-              id: 'group-1',
-              name: 'Demo Group',
-              description: '',
-              role: 'member',
-            },
-          ],
-        })
-      }
-      if (url === '/api/groups/group-1') return json(group)
-      if (url === '/api/groups/group-1/matches' && init?.method === 'POST') {
-        posted = jsonBody(init)
-        return json(created, 201)
-      }
-      if (url === '/api/matches/match-1') return json(created)
-      throw new Error(`unexpected request: ${url}`)
+    let postedURL = ''
+    const created = matchDetail({
+      id: 'match-new',
+      friendly: true,
+      revision: 1,
     })
-
-    renderAt('/matches/new?group=group-1')
-    await screen.findByRole('heading', { name: 'New match' })
-    await waitFor(() =>
-      expect(
-        screen.getByRole('button', { name: 'Create match' }),
-      ).toBeEnabled(),
-    )
-
-    await user.click(screen.getByLabelText('Best of'))
-    await user.click(screen.getByRole('option', { name: '3' }))
-    await user.click(screen.getByRole('button', { name: 'Create match' }))
-
-    await screen.findByRole('heading', { name: 'Foosball · Singles' })
-    expect(posted).toEqual({
-      sport: 'foosball',
-      format: 'singles',
-      best_of: 3,
-    })
-  })
-
-  it('blocks group creation when only admins may create matches', async () => {
-    const group = groupDetail({
+    const adminsOnly = groupDetail({
+      id: 'group-2',
+      name: 'Admins Only',
       role: 'member',
       settings: { ...defaultSettings, match_creation: 'admins' },
     })
 
-    mockFetch((url) => {
-      if (url === '/api/me') return json(baseMe)
+    mockFetch((url, init) => {
+      if (url === '/api/me') return json(me)
       if (url === '/api/groups') {
         return json({
           groups: [
@@ -394,193 +258,110 @@ describe('match creation', () => {
               description: '',
               role: 'member',
             },
+            {
+              id: 'group-2',
+              name: 'Admins Only',
+              description: '',
+              role: 'member',
+            },
           ],
         })
       }
-      if (url === '/api/groups/group-1') return json(group)
-      throw new Error(`unexpected request: ${url}`)
+      if (url === '/api/groups/group-1') return json(groupDetail())
+      if (url === '/api/groups/group-2') return json(adminsOnly)
+      if (url === '/api/groups/group-1/matches' && init?.method === 'POST') {
+        posted = jsonBody(init)
+        postedURL = url
+        return json(created, 201)
+      }
+      if (url === '/api/matches/match-new') return json(created)
+      return (
+        appDefaults(url) ??
+        (() => {
+          throw new Error(`unexpected request: ${url}`)
+        })()
+      )
     })
 
     renderAt('/matches/new?group=group-1')
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      "Only this group's admins and owner can create matches.",
+    expect(
+      await screen.findByRole('heading', { name: 'New match' }),
+    ).toBeInTheDocument()
+    expect(
+      await screen.findByRole('combobox', { name: 'Group' }),
+    ).toHaveTextContent('Demo Group')
+
+    await user.click(screen.getByRole('switch', { name: 'Friendly match' }))
+    await user.click(screen.getByRole('button', { name: 'Create match' }))
+
+    expect(
+      await screen.findByRole('heading', { name: 'Foosball · Singles' }),
+    ).toBeInTheDocument()
+    expect(postedURL).toBe('/api/groups/group-1/matches')
+    expect(posted).toEqual({
+      sport: 'foosball',
+      format: 'singles',
+      best_of: 1,
+      friendly: true,
+    })
+    expect(screen.getByText('Friendly')).toBeInTheDocument()
+  })
+
+  it('explains when no groups allow match creation', async () => {
+    mockFetch((url) => {
+      if (url === '/api/me') return json(me)
+      if (url === '/api/groups') return json({ groups: [] })
+      return (
+        appDefaults(url) ??
+        (() => {
+          throw new Error(`unexpected request: ${url}`)
+        })()
+      )
+    })
+
+    renderAt('/matches/new')
+
+    expect(await screen.findByText(/can't create a match/i)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Your groups' })).toHaveAttribute(
+      'href',
+      '/groups',
     )
-    expect(screen.getByRole('button', { name: 'Create match' })).toBeDisabled()
   })
 })
 
-describe('match lists', () => {
-  it('lists personal matches grouped by state with cursor pagination', async () => {
-    const user = userEvent.setup()
-    const open = matchDetail({
-      id: 'match-open',
-      state: 'open',
-      open_slots: ['B'],
-    })
-    const valid = matchDetail({
-      id: 'match-valid',
-      group_id: 'group-1',
-      format: 'doubles',
-      state: 'valid',
-      open_slots: [],
-      participants: [...fullMatch().participants],
-      score: { final: [10, 7] },
-    })
-    const pending = matchDetail({
-      id: 'match-pending',
-      sport: 'table_tennis',
-      state: 'pending',
-      open_slots: [],
-    })
-    let cursorCalls = 0
-
-    mockFetch((url) => {
-      if (url === '/api/me') return json(baseMe)
-      if (url === '/api/me/matches') {
-        return json({ matches: [open, valid], next_cursor: 'cursor-1' })
-      }
-      if (url === '/api/me/matches?cursor=cursor-1') {
-        cursorCalls += 1
-        return json({ matches: [pending], next_cursor: null })
-      }
-      throw new Error(`unexpected request: ${url}`)
-    })
-
-    renderAt('/matches')
-
-    expect(
-      await screen.findByRole('heading', { name: 'Your matches' }),
-    ).toBeInTheDocument()
-    expect(
-      await screen.findByRole('link', { name: /Foosball · Singles/ }),
-    ).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Open' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Valid' })).toBeInTheDocument()
-    expect(screen.getByText('Team B open')).toBeInTheDocument()
-    expect(screen.getAllByText('Group match').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('General match').length).toBeGreaterThan(0)
-
-    await user.click(screen.getByRole('button', { name: 'Load more' }))
-
-    expect(
-      await screen.findByRole('heading', { name: 'Pending' }),
-    ).toBeInTheDocument()
-    expect(cursorCalls).toBe(1)
-    expect(
-      screen.getByRole('link', { name: /Foosball · Singles/ }),
-    ).toHaveAttribute('href', '/matches/match-open')
-  })
-
-  it('shows a group match feed with filters and a New match action for members', async () => {
-    const user = userEvent.setup()
-    const group = groupDetail()
-    const openMatch = matchDetail({ id: 'match-open' })
-    const requested: string[] = []
-
-    mockFetch((url) => {
-      if (url === '/api/me') return json(baseMe)
-      if (url === '/api/groups/group-1') return json(group)
-      if (url === '/api/groups/group-1/members') {
-        return json({ members: members() })
-      }
-      if (url.startsWith('/api/groups/group-1/matches')) {
-        requested.push(url)
-        if (url.includes('state=pending')) {
-          return json({ matches: [], next_cursor: null })
-        }
-        return json({ matches: [openMatch], next_cursor: null })
-      }
-      throw new Error(`unexpected request: ${url}`)
-    })
-
-    renderAt('/groups/group-1')
-
-    expect(
-      await screen.findByRole('link', { name: 'New match' }),
-    ).toHaveAttribute('href', '/matches/new?group=group-1')
-    expect(
-      await screen.findByRole('link', { name: /Foosball · Singles/ }),
-    ).toHaveAttribute('href', '/matches/match-open')
-
-    await user.click(screen.getByRole('combobox', { name: 'Filter by state' }))
-    await user.click(screen.getByRole('option', { name: 'Pending' }))
-
-    expect(
-      await screen.findByText('No matches in this group yet.'),
-    ).toBeInTheDocument()
-    expect(requested.some((url) => url.includes('state=pending'))).toBe(true)
-  })
-
-  it('hides the group New match action when only admins may create', async () => {
-    const group = groupDetail({
-      settings: { ...defaultSettings, match_creation: 'admins' },
-    })
-
-    mockFetch((url) => {
-      if (url === '/api/me') return json(baseMe)
-      if (url === '/api/groups/group-1') return json(group)
-      if (url === '/api/groups/group-1/members') {
-        return json({ members: members() })
-      }
-      if (url.startsWith('/api/groups/group-1/matches')) {
-        return json({ matches: [], next_cursor: null })
-      }
-      throw new Error(`unexpected request: ${url}`)
-    })
-
-    renderAt('/groups/group-1')
-
-    expect(
-      await screen.findByText('Only admins and the owner can create matches.'),
-    ).toBeInTheDocument()
-    expect(
-      screen.queryByRole('link', { name: 'New match' }),
-    ).not.toBeInTheDocument()
-  })
-})
-
-describe('match detail', () => {
-  it('shows participants, share copy/rotate/QR and event timeline', async () => {
+describe('match detail and direct joining', () => {
+  it('shows the authenticated invite link and QR during an open match', async () => {
     const user = userEvent.setup()
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', {
       value: { writeText },
       configurable: true,
     })
-    const detail = matchDetail({
-      events: [
+    const open = matchDetail({
+      friendly: true,
+      participants: [
         {
-          id: 'event-1',
-          type: 'created',
-          actor_id: 'user-1',
-          data: {},
-          created_at: '2026-12-21T10:00:00Z',
-        },
-        {
-          id: 'event-2',
-          type: 'joined',
-          actor_id: 'user-2',
-          data: { side: 'B' },
-          created_at: '2026-12-21T10:05:00Z',
+          user_id: 'user-1',
+          name: 'Ana',
+          avatar: null,
+          side: 'A',
+          accepted_at: '2026-12-21T10:00:00Z',
         },
       ],
-    })
-    const rotated = {
-      token: 'share-t2',
-      url: 'https://tabclash.party/m/share-t2',
       open_slots: ['B'],
-    }
-    let regenerateBody: unknown = null
+    })
 
-    mockFetch((url, init) => {
-      if (url === '/api/me') return json(baseMe)
-      if (url === '/api/matches/match-1') return json(detail)
-      if (url === '/api/matches/match-1/share' && init?.method === 'POST') {
-        regenerateBody = jsonBody(init)
-        return json(rotated)
-      }
-      throw new Error(`unexpected request: ${url}`)
+    mockFetch((url) => {
+      if (url === '/api/me') return json(me)
+      if (url === '/api/matches/match-1') return json(open)
+      if (url === '/api/groups/group-1') return json(groupDetail())
+      return (
+        appDefaults(url) ??
+        (() => {
+          throw new Error(`unexpected request: ${url}`)
+        })()
+      )
     })
 
     renderAt('/matches/match-1')
@@ -588,586 +369,560 @@ describe('match detail', () => {
     expect(
       await screen.findByRole('heading', { name: 'Foosball · Singles' }),
     ).toBeInTheDocument()
-    expect(screen.getByText('Ana')).toBeInTheDocument()
-    expect(screen.getByText('Open slot')).toBeInTheDocument()
-    expect(screen.getByText('Ana created the match')).toBeInTheDocument()
-    expect(screen.getByText(/joined Team B/)).toBeInTheDocument()
+    const url = `${window.location.origin}/matches/match-1`
+    expect(screen.getByLabelText('Match link URL')).toHaveValue(url)
     expect(
-      screen.getByRole('img', { name: 'QR code for the match share link' }),
+      screen.getByRole('img', { name: 'QR code for the match link' }),
     ).toBeInTheDocument()
     expect(
-      screen.getByRole('heading', { name: 'Waiting for players' }),
-    ).toBeInTheDocument()
+      screen.queryByRole('heading', { name: /share link/i }),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText(/head-to-head/i)).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Copy link' }))
-    expect(writeText).toHaveBeenCalledWith(detail.share.url)
-    expect(await screen.findByText('Copied')).toBeInTheDocument()
-
-    await user.click(screen.getByRole('button', { name: 'Regenerate link' }))
-    expect(
-      screen.getByText(/The current link will stop working/),
-    ).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Regenerate' }))
-
-    await waitFor(() => {
-      expect(screen.getByLabelText('Match share link URL')).toHaveValue(
-        rotated.url,
-      )
-    })
-    expect(regenerateBody).toEqual({ regenerate: true })
+    expect(writeText).toHaveBeenCalledWith(url)
   })
 
-  it('submits a single-game result and shows pending feedback without a preview', async () => {
+  it('lets a non-participant join a chosen open team from match detail', async () => {
     const user = userEvent.setup()
-    const open = fullMatch()
-    const pending = fullMatch({
-      state: 'pending',
-      score: { final: [10, 7] },
-      submitted_at: '2026-12-21T10:15:00Z',
-      events: [
-        ...open.events,
+    let joined: unknown = null
+    const open = matchDetail({
+      format: 'doubles',
+      participants: [
         {
-          id: 'event-2',
-          type: 'submitted',
-          actor_id: 'user-1',
-          data: {},
-          created_at: '2026-12-21T10:15:00Z',
+          user_id: 'user-2',
+          name: 'Ben',
+          avatar: null,
+          side: 'A',
+          accepted_at: '2026-12-21T10:00:00Z',
         },
       ],
+      open_slots: ['A', 'B'],
     })
-    let submitted = false
-    let posted: unknown = null
+    const afterJoin = matchDetail({
+      format: 'doubles',
+      revision: 2,
+      participants: [
+        ...open.participants,
+        {
+          user_id: 'user-1',
+          name: 'Ana',
+          avatar: null,
+          side: 'B',
+          accepted_at: '2026-12-21T10:05:00Z',
+        },
+      ],
+      open_slots: ['A'],
+    })
 
     mockFetch((url, init) => {
-      if (url === '/api/me') return json(baseMe)
-      if (url === '/api/matches/match-1')
-        return json(submitted ? pending : open)
-      if (url === '/api/matches/match-1/result' && init?.method === 'POST') {
-        posted = jsonBody(init)
-        submitted = true
-        return json({
-          match: { id: 'match-1', state: 'pending' },
-          preview: null,
-        })
+      if (url === '/api/me') return json(me)
+      if (url === '/api/matches/match-1' && init?.method === 'POST')
+        return json({})
+      if (url === '/api/matches/match-1') return json(open)
+      if (url === '/api/matches/match-1/join' && init?.method === 'POST') {
+        joined = jsonBody(init)
+        return json(afterJoin)
       }
-      throw new Error(`unexpected request: ${url}`)
+      if (url === '/api/groups/group-1') return json(groupDetail())
+      return (
+        appDefaults(url) ??
+        (() => {
+          throw new Error(`unexpected request: ${url}`)
+        })()
+      )
     })
 
     renderAt('/matches/match-1')
 
-    await screen.findByRole('heading', { name: 'Submit result' })
-    clickTimes('Increase Team A score', 10)
-    clickTimes('Increase Team B score', 7)
-    const submit = screen.getByRole('button', { name: 'Submit result' })
+    expect(
+      await screen.findByRole('heading', { name: 'Join this match' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Join Team A' }),
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Join Team B' }))
+
+    expect(joined).toEqual({ side: 'B' })
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('heading', { name: 'Join this match' }),
+      ).not.toBeInTheDocument()
+    })
+    expect(screen.getByText('Ana')).toBeInTheDocument()
+  })
+
+  it('randomly quick-joins an open card from the group feed', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(Math, 'random').mockReturnValue(0.9)
+    let joined: unknown = null
+    const openCard = matchList({
+      format: 'doubles',
+      open_slots: ['A', 'B'],
+    })
+    const afterJoin = matchDetail({
+      format: 'doubles',
+      revision: 2,
+      participants: [
+        ...openCard.participants,
+        {
+          user_id: 'user-1',
+          name: 'Ana',
+          avatar: null,
+          side: 'B',
+          accepted_at: '2026-12-21T10:05:00Z',
+        },
+      ],
+      open_slots: ['A'],
+    })
+
+    mockFetch((url, init) => {
+      if (url === '/api/me') return json(me)
+      if (url === '/api/groups/group-1') return json(groupDetail())
+      if (url === '/api/groups/group-1/members') return json({ members: [] })
+      if (url === '/api/groups/group-1/matches') {
+        return json({ matches: [openCard], next_cursor: null })
+      }
+      if (url === '/api/matches/match-1/join' && init?.method === 'POST') {
+        joined = jsonBody(init)
+        return json(afterJoin)
+      }
+      if (url === '/api/matches/match-1') return json(afterJoin)
+      return (
+        appDefaults(url) ??
+        (() => {
+          throw new Error(`unexpected request: ${url}`)
+        })()
+      )
+    })
+
+    renderAt('/groups/group-1')
+
+    expect(
+      await screen.findByRole('heading', { name: 'Demo Group' }),
+    ).toBeInTheDocument()
+    const joinButton = await screen.findByRole('button', { name: 'Join match' })
+    await user.click(joinButton)
+
+    expect(joined).toEqual({ side: 'B' })
+    expect(
+      await screen.findByRole('heading', { name: 'Foosball · Doubles' }),
+    ).toBeInTheDocument()
+  })
+})
+
+describe('match verification and admin actions', () => {
+  it('lets the opposing participant explicitly confirm a pending result', async () => {
+    const user = userEvent.setup()
+    let current = fullPending()
+    let confirmed = false
+
+    mockFetch((url, init) => {
+      if (url === '/api/me') return json(me)
+      if (url === '/api/matches/match-1') return json(current)
+      if (url === '/api/groups/group-1') return json(groupDetail())
+      if (url === '/api/matches/match-1/confirm' && init?.method === 'POST') {
+        confirmed = true
+        const next = fullPending({
+          state: 'valid',
+          revision: 2,
+          confirmed_by: 'user-1',
+          confirmed_at: '2026-12-21T10:25:00Z',
+        })
+        current = next
+        return json({ match: { id: 'match-1', state: 'valid' }, preview: null })
+      }
+      return (
+        appDefaults(url) ??
+        (() => {
+          throw new Error(`unexpected request: ${url}`)
+        })()
+      )
+    })
+
+    renderAt('/matches/match-1')
+
+    expect(
+      await screen.findByRole('button', { name: 'Confirm result' }),
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Confirm result' }))
+    expect(
+      screen.getByRole('button', { name: 'Yes, confirm result' }),
+    ).toBeInTheDocument()
+    await user.click(
+      screen.getByRole('button', { name: 'Yes, confirm result' }),
+    )
+
+    expect(confirmed).toBe(true)
+    expect(
+      await screen.findByText('This result is final and agreed.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Confirm result' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('lets the opposing participant dispute with a reason', async () => {
+    const user = userEvent.setup()
+    let disputeBody: unknown = null
+    const pending = fullPending()
+
+    mockFetch((url, init) => {
+      if (url === '/api/me') return json(me)
+      if (url === '/api/matches/match-1') return json(pending)
+      if (url === '/api/groups/group-1') return json(groupDetail())
+      if (url === '/api/matches/match-1/dispute' && init?.method === 'POST') {
+        disputeBody = jsonBody(init)
+        return json({
+          match: { id: 'match-1', state: 'disputed' },
+          dispute: {
+            id: 'dispute-1',
+            match_id: 'match-1',
+            opened_by: 'user-1',
+            reason: 'The score was wrong',
+            status: 'open',
+            resolution: null,
+            resolved_by: null,
+            resolved_at: null,
+            created_at: '2026-12-21T10:30:00Z',
+          },
+        })
+      }
+      return (
+        appDefaults(url) ??
+        (() => {
+          throw new Error(`unexpected request: ${url}`)
+        })()
+      )
+    })
+
+    renderAt('/matches/match-1')
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Dispute result' }),
+    )
+    await user.type(
+      screen.getByLabelText('Reason (optional)'),
+      'The score was wrong',
+    )
+    await user.click(screen.getByRole('button', { name: 'Submit dispute' }))
+
+    expect(disputeBody).toEqual({ reason: 'The score was wrong' })
+    expect(await screen.findByText('The score was wrong')).toBeInTheDocument()
+    expect(screen.getByText(/Waiting for a group admin/i)).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Dispute result' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('lets a group owner resolve a disputed match as valid', async () => {
+    const user = userEvent.setup()
+    const disputed = fullPending({
+      state: 'disputed',
+      has_open_dispute: true,
+      revision: 3,
+      open_dispute: {
+        id: 'dispute-1',
+        match_id: 'match-1',
+        opened_by: 'user-1',
+        reason: 'Wrong score',
+        status: 'open',
+        resolution: null,
+        resolved_by: null,
+        resolved_at: null,
+        created_at: '2026-12-21T10:30:00Z',
+      },
+    })
+    let current = disputed
+    let resolvedBody: unknown = null
+
+    mockFetch((url, init) => {
+      if (url === '/api/me') return json(me)
+      if (url === '/api/matches/match-1') return json(current)
+      if (url === '/api/groups/group-1')
+        return json(groupDetail({ role: 'owner' }))
+      if (url === '/api/matches/match-1/resolve' && init?.method === 'POST') {
+        resolvedBody = jsonBody(init)
+        current = fullPending({ state: 'valid', revision: 4 })
+        return json({ match: { id: 'match-1', state: 'valid' }, preview: null })
+      }
+      return (
+        appDefaults(url) ??
+        (() => {
+          throw new Error(`unexpected request: ${url}`)
+        })()
+      )
+    })
+
+    renderAt('/matches/match-1')
+
+    expect(await screen.findByText('Wrong score')).toBeInTheDocument()
+    await user.click(
+      await screen.findByRole('button', { name: 'Resolve valid' }),
+    )
+    await user.click(
+      screen.getByRole('button', { name: 'Yes, resolve as valid' }),
+    )
+
+    expect(resolvedBody).toEqual({ resolution: 'valid' })
+    expect(
+      await screen.findByText('This result is final and agreed.'),
+    ).toBeInTheDocument()
+  })
+
+  it('lets a group owner edit and finalize a pending result', async () => {
+    const user = userEvent.setup()
+    let current = fullPending()
+    let patched: unknown = null
+
+    mockFetch((url, init) => {
+      if (url === '/api/me') return json(me)
+      if (url === '/api/matches/match-1' && init?.method === 'PATCH') {
+        patched = jsonBody(init)
+        current = fullPending({ state: 'voided', revision: 2 })
+        return json(current)
+      }
+      if (url === '/api/matches/match-1') return json(current)
+      if (url === '/api/groups/group-1')
+        return json(groupDetail({ role: 'owner' }))
+      return (
+        appDefaults(url) ??
+        (() => {
+          throw new Error(`unexpected request: ${url}`)
+        })()
+      )
+    })
+
+    renderAt('/matches/match-1')
+
+    await user.click(await screen.findByRole('button', { name: 'Edit result' }))
+    await screen.findByRole('heading', { name: 'Edit result' })
+    await user.selectOptions(screen.getByLabelText('State'), 'voided')
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    expect(patched).toEqual({ score: { final: [10, 7] }, state: 'voided' })
+    expect(
+      await screen.findByText(/This result was voided/i),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Edit result' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('shows a friendly match_too_short error when submission is too early', async () => {
+    const user = userEvent.setup()
+    const now = Date.now()
+    const open = matchDetail({
+      participants: [
+        {
+          user_id: 'user-1',
+          name: 'Ana',
+          avatar: null,
+          side: 'A',
+          accepted_at: new Date(now - 120_000).toISOString(),
+        },
+        {
+          user_id: 'user-2',
+          name: 'Ben',
+          avatar: null,
+          side: 'B',
+          accepted_at: new Date(now - 120_000).toISOString(),
+        },
+      ],
+      open_slots: [],
+      created_at: new Date(now - 120_000).toISOString(),
+    })
+
+    mockFetch((url, init) => {
+      if (url === '/api/me') return json(me)
+      if (url === '/api/matches/match-1') return json(open)
+      if (url === '/api/groups/group-1') return json(groupDetail())
+      if (url === '/api/matches/match-1/result' && init?.method === 'POST') {
+        return apiError(409, 'match_too_short', 'too soon')
+      }
+      return (
+        appDefaults(url) ??
+        (() => {
+          throw new Error(`unexpected request: ${url}`)
+        })()
+      )
+    })
+
+    renderAt('/matches/match-1')
+
+    const submit = await screen.findByRole('button', { name: 'Submit result' })
+    expect(submit).toBeDisabled()
+    for (let i = 0; i < 10; i += 1) {
+      await user.click(
+        screen.getByRole('button', { name: 'Increase Team A score' }),
+      )
+    }
+    for (let i = 0; i < 7; i += 1) {
+      await user.click(
+        screen.getByRole('button', { name: 'Increase Team B score' }),
+      )
+    }
     expect(submit).toBeEnabled()
     await user.click(submit)
 
     expect(
-      await screen.findByRole('heading', { name: 'Pending verification' }),
+      await screen.findByText(/Give it a few more seconds/i),
     ).toBeInTheDocument()
-    expect(
-      screen.getByText(
-        'Result submitted. Rating changes are pending until the result is confirmed.',
-      ),
-    ).toBeInTheDocument()
-    expect(screen.getByText('Ana submitted the result')).toBeInTheDocument()
-    expect(posted).toEqual({ final: [10, 7] })
-  })
-
-  it('records per-game scores for a series and shows the provisional preview', async () => {
-    const user = userEvent.setup()
-    const open = fullMatch({ sport: 'table_tennis', best_of: 3 })
-    const pending = fullMatch({
-      sport: 'table_tennis',
-      best_of: 3,
-      state: 'pending',
-      score: {
-        final: [2, 1],
-        games: [
-          [11, 9],
-          [9, 11],
-          [11, 7],
-        ],
-      },
-    })
-    let submitted = false
-    let posted: unknown = null
-    const previewResult = {
-      scope: 'general',
-      rating_before: 1012,
-      rating_after: 1026,
-      delta: 14,
-      leaderboard_position: 3,
-      weight: 0.5,
-      weight_reason:
-        '50%: 35% of recent games were against Ana; single game counts at 50%',
-    }
-
-    mockFetch((url, init) => {
-      if (url === '/api/me') return json(baseMe)
-      if (url === '/api/matches/match-1')
-        return json(submitted ? pending : open)
-      if (url === '/api/matches/match-1/result' && init?.method === 'POST') {
-        posted = jsonBody(init)
-        submitted = true
-        return json(
-          {
-            match: { id: 'match-1', state: 'pending' },
-            preview: previewResult,
-          },
-          200,
-        )
-      }
-      throw new Error(`unexpected request: ${url}`)
-    })
-
-    renderAt('/matches/match-1')
-
-    await screen.findByRole('heading', { name: 'Submit result' })
-    expect(screen.getByText(/Best of 3: first to 2 games/)).toBeInTheDocument()
-
-    clickTimes('Increase Team A score', 11)
-    clickTimes('Increase Team B score', 9)
-    await user.click(screen.getByRole('button', { name: 'Record game 1' }))
-
-    clickTimes('Increase Team A score', 9)
-    clickTimes('Increase Team B score', 11)
-    await user.click(screen.getByRole('button', { name: 'Record game 2' }))
-
-    clickTimes('Increase Team A score', 11)
-    clickTimes('Increase Team B score', 7)
-    await user.click(screen.getByRole('button', { name: 'Record game 3' }))
-
-    expect(screen.getByText('Series complete: 2–1.')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Submit result' }))
-
-    expect(
-      await screen.findByText('General rating: +14, you are now #3'),
-    ).toBeInTheDocument()
-    expect(
-      screen.getByText(
-        /Applied weight: 50% — 50%: 35% of recent games were against Ana/,
-      ),
-    ).toBeInTheDocument()
-    expect(posted).toEqual({
-      final: [2, 1],
-      games: [
-        [11, 9],
-        [9, 11],
-        [11, 7],
-      ],
-    })
   })
 })
 
-describe('live match updates', () => {
-  it('refetches match detail on SSE open and match_updated events', async () => {
-    vi.stubGlobal('EventSource', FakeEventSource)
-    const initial = matchDetail()
-    const joined = fullMatch({
-      events: [
-        ...matchDetail().events,
-        {
-          id: 'event-2',
-          type: 'joined',
-          actor_id: 'user-2',
-          data: { side: 'B' },
-          created_at: '2026-12-21T10:05:00Z',
-        },
-      ],
-    })
-    const pending = fullMatch({
-      state: 'pending',
-      score: { final: [10, 7] },
-      events: [
-        ...joined.events,
-        {
-          id: 'event-3',
-          type: 'submitted',
-          actor_id: 'user-1',
-          data: {},
-          created_at: '2026-12-21T10:15:00Z',
-        },
-      ],
-    })
-    let current = initial
-    let matchGets = 0
-
-    mockFetch((url) => {
-      if (url === '/api/me') return json(baseMe)
-      if (url === '/api/matches/match-1') {
-        matchGets += 1
-        return json(current)
-      }
-      throw new Error(`unexpected request: ${url}`)
-    })
-
-    renderAt('/matches/match-1')
-
-    expect(
-      await screen.findByRole('heading', { name: 'Foosball · Singles' }),
-    ).toBeInTheDocument()
-    await waitFor(() => expect(activeStream()).toBeDefined())
-    const stream = activeStream()
-    expect(stream.url).toBe('/api/matches/match-1/stream')
-    expect(stream.withCredentials).toBe(true)
-
-    const beforeOpen = matchGets
-    current = joined
-    act(() => stream.emitOpen())
-
-    expect(
-      await screen.findByRole('heading', { name: 'Submit result' }),
-    ).toBeInTheDocument()
-    expect(screen.getByText('Ben')).toBeInTheDocument()
-    expect(matchGets).toBeGreaterThan(beforeOpen)
-
-    // Malformed signals are ignored instead of triggering a refetch.
-    const beforeInvalid = matchGets
-    act(() => stream.emitMatchUpdated('not-json'))
-    expect(matchGets).toBe(beforeInvalid)
-
-    const beforeUpdate = matchGets
-    current = pending
-    act(() =>
-      stream.emitMatchUpdated(
-        JSON.stringify({
-          match_id: 'match-1',
-          state: 'pending',
-          status: 'score_submitted',
-        }),
-      ),
-    )
-
-    expect(
-      await screen.findByRole('heading', { name: 'Pending verification' }),
-    ).toBeInTheDocument()
-    expect(screen.getByText('Ana submitted the result')).toBeInTheDocument()
-    expect(matchGets).toBeGreaterThan(beforeUpdate)
-    // Score submission is terminal: the stream closes and is not reopened.
-    await waitFor(() => expect(stream.closed).toBe(true))
-    expect(
-      FakeEventSource.instances.filter((source) => !source.closed),
-    ).toHaveLength(0)
-  })
-
-  it('does not subscribe to live updates for a non-open match', async () => {
-    vi.stubGlobal('EventSource', FakeEventSource)
-
-    mockFetch((url) => {
-      if (url === '/api/me') return json(baseMe)
-      if (url === '/api/matches/match-1') {
-        return json(
-          fullMatch({
-            state: 'pending',
-            score: { final: [10, 7] },
-          }),
-        )
-      }
-      throw new Error(`unexpected request: ${url}`)
-    })
-
-    renderAt('/matches/match-1')
-
-    expect(
-      await screen.findByRole('heading', { name: 'Pending verification' }),
-    ).toBeInTheDocument()
-    expect(FakeEventSource.instances).toHaveLength(0)
-  })
-
-  it('refetches the public share preview live without a session', async () => {
-    vi.stubGlobal('EventSource', FakeEventSource)
-    const initial = preview({
+describe('match live updates', () => {
+  it('merges compact snapshots and ignores stale revisions', async () => {
+    let current = matchDetail({
+      state: 'open',
+      revision: 5,
       participants: [
-        { user_id: 'user-9', name: 'Omar', avatar: null, side: 'A' },
-      ],
-      open_slots: ['B'],
-    })
-    let current = initial
-
-    mockFetch((url) => {
-      if (url === '/api/me') return unauthorized()
-      if (url === '/api/matches/share/share-t1') return json(current)
-      throw new Error(`unexpected request: ${url}`)
-    })
-
-    renderAt('/m/share-t1')
-
-    await screen.findByRole('heading', { name: 'Foosball · Singles' })
-    await waitFor(() => expect(activeStream()).toBeDefined())
-    const stream = activeStream()
-    expect(stream.url).toBe('/api/matches/share/share-t1/stream')
-    expect(stream.withCredentials).toBe(true)
-
-    current = preview({
-      participants: [
-        { user_id: 'user-9', name: 'Omar', avatar: null, side: 'A' },
-        { user_id: 'user-10', name: 'Cara', avatar: null, side: 'B' },
+        {
+          user_id: 'user-2',
+          name: 'Ben',
+          avatar: 'https://example.com/ben.png',
+          side: 'A',
+          accepted_at: '2026-12-21T10:00:00Z',
+        },
+        {
+          user_id: 'user-1',
+          name: 'Ana',
+          avatar: null,
+          side: 'B',
+          accepted_at: '2026-12-21T10:01:00Z',
+        },
       ],
       open_slots: [],
     })
-    act(() => stream.emitOpen())
-
-    expect(await screen.findByText('This match is full.')).toBeInTheDocument()
-
-    current = preview({ state: 'pending', open_slots: [] })
-    act(() =>
-      stream.emitMatchUpdated(
-        JSON.stringify({
-          match_id: 'match-1',
-          state: 'pending',
-          status: 'score_submitted',
-        }),
-      ),
-    )
-
-    expect(
-      await screen.findByText('This match is no longer open for joining.'),
-    ).toBeInTheDocument()
-    await waitFor(() => expect(stream.closed).toBe(true))
-  })
-
-  it('surfaces an invalid share link when rotation closes the stream', async () => {
-    vi.stubGlobal('EventSource', FakeEventSource)
-    let rotated = false
-
-    mockFetch((url) => {
-      if (url === '/api/me') return unauthorized()
-      if (url === '/api/matches/share/share-t1') {
-        if (rotated) {
-          return json(
-            { error: { code: 'not_found', message: 'Not found' } },
-            404,
-          )
-        }
-        return json(preview())
-      }
-      throw new Error(`unexpected request: ${url}`)
+    const pending = fullPending({ revision: 6 })
+    const disputed = fullPending({
+      state: 'disputed',
+      revision: 7,
+      has_open_dispute: true,
+      open_dispute: {
+        id: 'dispute-1',
+        match_id: 'match-1',
+        opened_by: 'user-1',
+        reason: 'Snapshot hidden reason',
+        status: 'open',
+        resolution: null,
+        resolved_by: null,
+        resolved_at: null,
+        created_at: '2026-12-21T10:30:00Z',
+      },
     })
 
-    renderAt('/m/share-t1')
+    const invalidated = vi.fn()
 
+    mockFetch((url) => {
+      invalidated()
+      if (url === '/api/me') return json(me)
+      if (url === '/api/matches/match-1') return json(current)
+      if (url === '/api/groups/group-1') return json(groupDetail())
+      return (
+        appDefaults(url) ??
+        (() => {
+          throw new Error(`unexpected request: ${url}`)
+        })()
+      )
+    })
+
+    renderAt('/matches/match-1')
     await screen.findByRole('heading', { name: 'Foosball · Singles' })
-    await waitFor(() => expect(activeStream()).toBeDefined())
+    const stream = activeStream()
+    expect(stream.url).toBe('/api/matches/match-1/stream')
+
+    // Stale revision must not change state.
+    act(() => {
+      stream.emitSnapshot(compactFrom(pending, 4))
+    })
+    expect(screen.queryByText('Pending verification')).not.toBeInTheDocument()
+
+    // New pending snapshot updates state without a REST refetch.
+    act(() => {
+      stream.emitSnapshot(compactFrom(pending, 6))
+    })
+    expect(await screen.findByText('Pending verification')).toBeInTheDocument()
+    expect(screen.getByText('Pending verification')).toBeInTheDocument()
+
+    // A new open dispute needs its reason from REST.
+    current = disputed
+    act(() => {
+      stream.emitSnapshot(compactFrom(disputed, 7))
+    })
+    expect(
+      await screen.findByText('Snapshot hidden reason'),
+    ).toBeInTheDocument()
+  })
+
+  it('stops the stream on terminal snapshots and refetches full detail', async () => {
+    let current = fullPending({ revision: 2 })
+
+    mockFetch((url) => {
+      if (url === '/api/me') return json(me)
+      if (url === '/api/matches/match-1') return json(current)
+      if (url === '/api/groups/group-1') return json(groupDetail())
+      return (
+        appDefaults(url) ??
+        (() => {
+          throw new Error(`unexpected request: ${url}`)
+        })()
+      )
+    })
+
+    renderAt('/matches/match-1')
+    await screen.findByText('Pending verification')
     const stream = activeStream()
 
-    rotated = true
-    act(() =>
-      stream.emitMatchUpdated(
-        JSON.stringify({ match_id: 'match-1', state: 'open' }),
-      ),
-    )
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'This share link is invalid or no longer active.',
-    )
-    await waitFor(() => expect(stream.closed).toBe(true))
-  })
-
-  it('refetches when the stream closes terminally', async () => {
-    vi.stubGlobal('EventSource', FakeEventSource)
-    let rotated = false
-
-    mockFetch((url) => {
-      if (url === '/api/me') return unauthorized()
-      if (url === '/api/matches/share/share-t1') {
-        if (rotated) {
-          return json(
-            { error: { code: 'not_found', message: 'Not found' } },
-            404,
-          )
-        }
-        return json(preview())
-      }
-      throw new Error(`unexpected request: ${url}`)
+    const valid = fullPending({
+      state: 'valid',
+      revision: 3,
+      confirmed_by: 'user-1',
+      confirmed_at: '2026-12-21T10:25:00Z',
+    })
+    current = valid
+    act(() => {
+      stream.emitSnapshot(compactFrom(valid, 3))
     })
 
-    renderAt('/m/share-t1')
+    expect(
+      await screen.findByText('This result is final and agreed.'),
+    ).toBeInTheDocument()
+    expect(stream.closed).toBe(true)
+    expect(FakeEventSource.instances).toHaveLength(1)
+  })
 
-    await screen.findByRole('heading', { name: 'Foosball · Singles' })
-    await waitFor(() => expect(activeStream()).toBeDefined())
+  it('shows a paused state with retry after a failed reconnect probe', async () => {
+    let failProbe = false
+    let calls = 0
+
+    mockFetch((url) => {
+      if (url === '/api/me') return json(me)
+      if (url === '/api/matches/match-1') {
+        calls += 1
+        if (failProbe) return apiError(503, 'unavailable', 'down')
+        return json(fullPending())
+      }
+      if (url === '/api/groups/group-1') return json(groupDetail())
+      return (
+        appDefaults(url) ??
+        (() => {
+          throw new Error(`unexpected request: ${url}`)
+        })()
+      )
+    })
+
+    renderAt('/matches/match-1')
+    await screen.findByText('Pending verification')
     const stream = activeStream()
 
-    // A transient error keeps the browser reconnecting without changing state.
-    act(() => stream.emitError(false))
-    expect(
-      screen.getByRole('heading', { name: 'Foosball · Singles' }),
-    ).toBeInTheDocument()
-
-    rotated = true
-    act(() => stream.emitError(true))
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'This share link is invalid or no longer active.',
-    )
-    await waitFor(() => expect(stream.closed).toBe(true))
-  })
-})
-
-describe('share preview and lobby join', () => {
-  it('shows a public preview and sends signed-out join clicks through sign-in', async () => {
-    const user = userEvent.setup()
-    const shared = preview({
-      group: { id: 'group-1', name: 'Demo Group' },
+    failProbe = true
+    await act(async () => {
+      stream.emitError()
     })
 
-    mockFetch((url) => {
-      if (url === '/api/me') return unauthorized()
-      if (url === '/api/matches/share/share-t1') return json(shared)
-      throw new Error(`unexpected request: ${url}`)
-    })
-
-    renderAt('/m/share-t1')
-
-    expect(
-      await screen.findByRole('heading', { name: 'Foosball · Singles' }),
-    ).toBeInTheDocument()
-    expect(screen.getByText('Group match · Demo Group')).toBeInTheDocument()
-    expect(screen.getByText('Ana')).toBeInTheDocument()
-    expect(screen.getByText('Open slot')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Join Team A' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Join Team B' })).toBeEnabled()
-    expect(
-      screen.getByText(
-        'Only current members of Demo Group can join this match.',
-      ),
-    ).toBeInTheDocument()
-
-    await user.click(screen.getByRole('button', { name: 'Join Team B' }))
-
-    expect(
-      await screen.findByRole('heading', { name: 'Tabclash' }),
-    ).toBeInTheDocument()
-    expect(sessionStorage.getItem('tabclash:redirect')).toBe(
-      '/m/share-t1?join=B',
-    )
-  })
-
-  it('returns to the share link after sign-in and auto-joins the selected side', async () => {
-    let signedIn = false
-    let joinBody: unknown = null
-    const joined = fullMatch()
-    sessionStorage.setItem('tabclash:redirect', '/m/share-t1?join=B')
-
-    mockFetch((url, init) => {
-      if (url === '/api/me') return signedIn ? json(baseMe) : unauthorized()
-      if (url.startsWith('/api/auth/google/callback')) {
-        signedIn = true
-        return json({})
-      }
-      if (url === '/api/matches/share/share-t1') return json(preview())
-      if (
-        url === '/api/matches/share/share-t1/join' &&
-        init?.method === 'POST'
-      ) {
-        joinBody = jsonBody(init)
-        return json(joined)
-      }
-      if (url === '/api/matches/match-1') return json(joined)
-      throw new Error(`unexpected request: ${url}`)
-    })
-
-    renderAt('/auth/callback/google?code=abc&state=xyz')
-
-    expect(
-      await screen.findByRole('heading', { name: 'Foosball · Singles' }),
-    ).toBeInTheDocument()
-    expect(joinBody).toEqual({ side: 'B' })
-    expect(
-      await screen.findByRole('img', {
-        name: 'QR code for the match share link',
-      }),
-    ).toBeInTheDocument()
-    expect(sessionStorage.length).toBe(0)
-  })
-
-  it('does not auto-join from a crafted join query parameter', async () => {
-    const fetchMock = mockFetch((url) => {
-      if (url === '/api/me') return json(baseMe)
-      if (url === '/api/matches/share/share-t1') {
-        return json(
-          preview({
-            participants: [
-              { user_id: 'user-9', name: 'Omar', avatar: null, side: 'A' },
-            ],
-          }),
-        )
-      }
-      throw new Error(`unexpected request: ${url}`)
-    })
-
-    renderAt('/m/share-t1?join=B')
-
-    expect(
-      await screen.findByRole('button', { name: 'Join Team B' }),
-    ).toBeEnabled()
-    expect(
-      fetchMock.mock.calls.some(([url]) => String(url).includes('/join')),
-    ).toBe(false)
-  })
-
-  it('explains non-member group join errors', async () => {
-    const user = userEvent.setup()
-    const shared = preview({
-      group: { id: 'group-1', name: 'Demo Group' },
-      participants: [
-        { user_id: 'user-9', name: 'Omar', avatar: null, side: 'A' },
-      ],
-    })
-
-    mockFetch((url, init) => {
-      if (url === '/api/me') return json(baseMe)
-      if (url === '/api/matches/share/share-t1') return json(shared)
-      if (
-        url === '/api/matches/share/share-t1/join' &&
-        init?.method === 'POST'
-      ) {
-        return json({ error: { code: 'forbidden', message: 'Forbidden' } }, 403)
-      }
-      throw new Error(`unexpected request: ${url}`)
-    })
-
-    renderAt('/m/share-t1')
-
-    await screen.findByRole('heading', { name: 'Foosball · Singles' })
-    await user.click(screen.getByRole('button', { name: 'Join Team B' }))
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Only members of this group can join. Ask a group admin for an invite.',
-    )
-  })
-
-  it('shows a general match preview and explains a full side conflict', async () => {
-    const user = userEvent.setup()
-    const shared = preview({
-      participants: [
-        { user_id: 'user-9', name: 'Omar', avatar: null, side: 'A' },
-      ],
-    })
-
-    mockFetch((url, init) => {
-      if (url === '/api/me') return json(baseMe)
-      if (url === '/api/matches/share/share-t1') return json(shared)
-      if (
-        url === '/api/matches/share/share-t1/join' &&
-        init?.method === 'POST'
-      ) {
-        return json({ error: { code: 'conflict', message: 'Conflict' } }, 409)
-      }
-      throw new Error(`unexpected request: ${url}`)
-    })
-
-    renderAt('/m/share-t1')
-
-    expect(
-      await screen.findByText(
-        'General match · counts only for the general board.',
-      ),
-    ).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Join Team B' }))
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'That team is full or the match is no longer open.',
-    )
+    expect(await screen.findByText('Live updates paused.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+    expect(calls).toBeGreaterThanOrEqual(2)
   })
 })
