@@ -402,7 +402,6 @@ function MatchDetailView({ id }: { id: string }) {
     viewer != null &&
     submitter != null &&
     viewer.side !== submitter.side
-  const isManager = group?.role === 'owner' || group?.role === 'admin'
   const isFull = match.open_slots.length === 0
   const sides: MatchSide[] = ['A', 'B']
   const joinableSides = sides.filter((side) => match.open_slots.includes(side))
@@ -532,7 +531,13 @@ function MatchDetailView({ id }: { id: string }) {
         await refresh()
         return
       }
-      if (caught instanceof ApiError && caught.status === 409) {
+      if (caught instanceof ApiError && caught.status === 403) {
+        setActionError(
+          'You no longer have permission to resolve this match. Showing the latest state.',
+        )
+        setResolveConfirm(null)
+        await refreshFull()
+      } else if (caught instanceof ApiError && caught.status === 409) {
         setActionError(
           'This match changed before it could be resolved. Showing the latest state.',
         )
@@ -560,6 +565,14 @@ function MatchDetailView({ id }: { id: string }) {
       if (caught instanceof ApiError && caught.status === 401) {
         await refresh()
         throw caught
+      }
+      if (caught instanceof ApiError && caught.status === 403) {
+        setEditing(false)
+        setActionError(
+          'You no longer have permission to edit this match. Showing the latest state.',
+        )
+        await refreshFull()
+        return
       }
       if (caught instanceof ApiError && caught.status === 409) {
         setEditing(false)
@@ -960,7 +973,7 @@ function MatchDetailView({ id }: { id: string }) {
                 </p>
               ) : null}
 
-              {isManager ? (
+              {match.can_resolve ? (
                 <div className="space-y-3">
                   {resolveConfirm ? (
                     <div className="space-y-2 rounded-lg bg-white p-3">
@@ -1039,7 +1052,7 @@ function MatchDetailView({ id }: { id: string }) {
             </p>
           ) : null}
 
-          {isManager &&
+          {match.can_edit &&
           (match.state === 'pending' || match.state === 'disputed') ? (
             editing ? (
               <EditMatchForm

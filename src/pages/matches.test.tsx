@@ -157,6 +157,8 @@ function matchDetail(overrides: Partial<MatchDetail> = {}): MatchDetail {
       },
     ],
     open_dispute: null,
+    can_resolve: false,
+    can_edit: false,
     ...overrides,
   }
 }
@@ -621,6 +623,8 @@ describe('match verification and admin actions', () => {
       state: 'disputed',
       has_open_dispute: true,
       revision: 3,
+      can_resolve: true,
+      can_edit: true,
       open_dispute: {
         id: 'dispute-1',
         match_id: 'match-1',
@@ -670,16 +674,67 @@ describe('match verification and admin actions', () => {
     ).toBeInTheDocument()
   })
 
+  it('uses API permission flags rather than group role for resolve and edit actions', async () => {
+    const disputed = fullPending({
+      state: 'disputed',
+      has_open_dispute: true,
+      revision: 3,
+      can_resolve: false,
+      can_edit: false,
+      open_dispute: {
+        id: 'dispute-1',
+        match_id: 'match-1',
+        opened_by: 'user-1',
+        reason: 'Wrong score',
+        status: 'open',
+        resolution: null,
+        resolved_by: null,
+        resolved_at: null,
+        created_at: '2026-12-21T10:30:00Z',
+      },
+    })
+
+    mockFetch((url) => {
+      if (url === '/api/me') return json(me)
+      if (url === '/api/matches/match-1') return json(disputed)
+      if (url === '/api/groups/group-1') {
+        return json(groupDetail({ role: 'owner' }))
+      }
+      return (
+        appDefaults(url) ??
+        (() => {
+          throw new Error(`unexpected request: ${url}`)
+        })()
+      )
+    })
+
+    renderAt('/matches/match-1')
+
+    expect(await screen.findByText('Wrong score')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Resolve valid' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Edit result' }),
+    ).not.toBeInTheDocument()
+    expect(screen.getByText(/Waiting for a group admin/i)).toBeInTheDocument()
+  })
+
   it('lets a group owner edit and finalize a pending result', async () => {
     const user = userEvent.setup()
-    let current = fullPending()
+    let current = fullPending({ can_edit: true, can_resolve: true })
     let patched: unknown = null
 
     mockFetch((url, init) => {
       if (url === '/api/me') return json(me)
       if (url === '/api/matches/match-1' && init?.method === 'PATCH') {
         patched = jsonBody(init)
-        current = fullPending({ state: 'voided', revision: 2 })
+        current = fullPending({
+          state: 'voided',
+          revision: 2,
+          can_edit: true,
+          can_resolve: true,
+        })
         return json(current)
       }
       if (url === '/api/matches/match-1') return json(current)

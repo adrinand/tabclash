@@ -147,6 +147,8 @@ export interface MatchDetail extends Match {
   events: MatchEvent[]
   open_dispute: MatchDispute | null
   head_to_head?: HeadToHeadSnippet | null
+  can_resolve: boolean
+  can_edit: boolean
 }
 
 export interface MatchPage {
