@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { getMe, setTimezone } from '../api/account'
 import { ApiError } from '../api/client'
+import { resetStreakRequest } from '../api/engagement'
 import type { Me } from '../api/types'
 import { detectBrowserTimezone, hasChosenTimezone } from './preferences'
 
@@ -72,6 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const applyLoaded = useCallback(
     (nextMe: Me) => {
+      resetStreakRequest()
       setMe(nextMe)
       setError(null)
       setNotice(null)
@@ -82,6 +84,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const applyFailed = useCallback(
     (caught: unknown) => {
+      resetStreakRequest()
       setMe(null)
 
       if (caught instanceof ApiError && caught.status === 401) {
@@ -163,6 +166,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const clearSession = useCallback(
     (nextNotice?: string) => {
       requestSeq.current += 1
+      resetStreakRequest()
       setMe(null)
       setError(null)
       setPendingMerge(null)

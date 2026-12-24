@@ -1,7 +1,16 @@
-import { cleanup, screen, waitFor, within } from '@testing-library/react'
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { RouterProvider, createMemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AppNotification, GroupDetail, Recap } from '../api/types'
+import { AuthProvider } from '../auth/AuthContext'
+import { routes } from '../router'
 import {
   appDefaults,
   defaultProfile,
@@ -136,6 +145,41 @@ describe('home snapshot', () => {
     expect(screen.getByText('Level 2')).toBeInTheDocument()
     expect(screen.getByText('137 XP')).toBeInTheDocument()
     expect(screen.getByText('37 / 300 XP to level 3')).toBeInTheDocument()
+  })
+
+  it('fetches the streak only once on initial load without StrictMode', async () => {
+    localStorage.setItem('tabclash:recap-seen-week:user-1', '2026-12-21')
+    const fetchMock = mockFetch((url) => {
+      if (url === '/api/me') return json(me)
+      return appDefaults(url) ?? unexpected(url)
+    })
+
+    // Render without StrictMode to match production mount behavior.
+    const router = createMemoryRouter(routes, { initialEntries: ['/'] })
+    render(
+      <AuthProvider>
+        <RouterProvider router={router} />
+      </AuthProvider>,
+    )
+
+    expect(await screen.findByText('Weekly streak')).toBeInTheDocument()
+    await waitFor(() => {
+      const streakCalls = fetchMock.mock.calls.filter(
+        ([url]) => url === '/api/me/streak',
+      )
+      expect(streakCalls).toHaveLength(1)
+    })
+
+    const counts = new Map<string, number>()
+    for (const [url] of fetchMock.mock.calls) {
+      counts.set(String(url), (counts.get(String(url)) ?? 0) + 1)
+    }
+    expect(Object.fromEntries(counts)).toEqual({
+      '/api/me': 1,
+      '/api/me/streak': 1,
+      '/api/me/xp': 1,
+      '/api/notifications?limit=100': 1,
+    })
   })
 })
 

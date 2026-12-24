@@ -18,8 +18,23 @@ export async function getAchievements(): Promise<AchievementsResponse> {
   return (await apiRequest('/api/me/achievements')) as AchievementsResponse
 }
 
-export async function getStreak(): Promise<Streak> {
-  return (await apiRequest('/api/me/streak')) as Streak
+let inFlightStreak: Promise<Streak> | null = null
+
+export function getStreak(): Promise<Streak> {
+  if (!inFlightStreak) {
+    const request = apiRequest('/api/me/streak').then((data) => data as Streak)
+    inFlightStreak = request
+    const clear = () => {
+      if (inFlightStreak === request) inFlightStreak = null
+    }
+    void request.then(clear, clear)
+  }
+
+  return inFlightStreak
+}
+
+export function resetStreakRequest(): void {
+  inFlightStreak = null
 }
 
 export async function getRecap(week?: string): Promise<Recap> {
