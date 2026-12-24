@@ -78,10 +78,14 @@ class FakeEventSource {
   }
 }
 
-function activeStream(): FakeEventSource {
-  const active = FakeEventSource.instances.filter((source) => !source.closed)
-  expect(active).toHaveLength(1)
-  return active[0] as FakeEventSource
+async function activeStream(): Promise<FakeEventSource> {
+  let stream: FakeEventSource | undefined
+  await waitFor(() => {
+    const active = FakeEventSource.instances.filter((source) => !source.closed)
+    expect(active).toHaveLength(1)
+    stream = active[0]
+  })
+  return stream as FakeEventSource
 }
 
 function jsonBody(init?: RequestInit): unknown {
@@ -884,7 +888,7 @@ describe('match live updates', () => {
 
     renderAt('/matches/match-1')
     await screen.findByRole('heading', { name: 'Foosball · Singles' })
-    const stream = activeStream()
+    const stream = await activeStream()
     expect(stream.url).toBe('/api/matches/match-1/stream')
 
     // Stale revision must not change state.
@@ -927,7 +931,7 @@ describe('match live updates', () => {
 
     renderAt('/matches/match-1')
     await screen.findByText('Pending verification')
-    const stream = activeStream()
+    const stream = await activeStream()
 
     const valid = fullPending({
       state: 'valid',
@@ -969,7 +973,7 @@ describe('match live updates', () => {
 
     renderAt('/matches/match-1')
     await screen.findByText('Pending verification')
-    const stream = activeStream()
+    const stream = await activeStream()
 
     failProbe = true
     await act(async () => {
