@@ -8,9 +8,11 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { getMe } from '../api/account'
+import { getMe, setTimezone } from '../api/account'
 import { ApiError } from '../api/client'
+import { resetStreakRequest } from '../api/engagement'
 import type { Me } from '../api/types'
+import { detectBrowserTimezone, hasChosenTimezone } from './preferences'
 
 export type AuthStatus =
   'loading' | 'authenticated' | 'unauthenticated' | 'error'
@@ -35,6 +37,26 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null)
 
+async function withDetectedTimezone(nextMe: Me): Promise<Me> {
+  if (nextMe.timezone !== 'UTC' || hasChosenTimezone(nextMe.id)) {
+    return nextMe
+  }
+  const browserZone = detectBrowserTimezone()
+  if (
+    !browserZone ||
+    browserZone === 'UTC' ||
+    browserZone === 'Etc/UTC' ||
+    browserZone === nextMe.timezone
+  ) {
+    return nextMe
+  }
+  try {
+    return await setTimezone(browserZone)
+  } catch {
+    return nextMe
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>('loading')
   const [me, setMe] = useState<Me | null>(null)
@@ -51,6 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const applyLoaded = useCallback(
     (nextMe: Me) => {
+      resetStreakRequest()
       setMe(nextMe)
       setError(null)
       setNotice(null)
@@ -61,6 +84,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const applyFailed = useCallback(
     (caught: unknown) => {
+      resetStreakRequest()
       setMe(null)
 
       if (caught instanceof ApiError && caught.status === 401) {
@@ -82,7 +106,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const seq = ++requestSeq.current
 
     try {
-      const nextMe = await getMe()
+      const nextMe = await withDetectedTimezone(await getMe())
 
       if (seq === requestSeq.current) {
         applyLoaded(nextMe)
@@ -105,7 +129,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const seq = ++requestSeq.current
 
     getMe().then(
-      (nextMe) => {
+      async (loadedMe) => {
+        const nextMe = await withDetectedTimezone(loadedMe)
         if (active && seq === requestSeq.current) applyLoaded(nextMe)
       },
       (caught: unknown) => {
@@ -141,6 +166,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const clearSession = useCallback(
     (nextNotice?: string) => {
       requestSeq.current += 1
+      resetStreakRequest()
       setMe(null)
       setError(null)
       setPendingMerge(null)
