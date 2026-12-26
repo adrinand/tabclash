@@ -48,6 +48,14 @@ export function MatchStateBadge({ state }: { state: MatchState }) {
   )
 }
 
+export function FriendlyBadge() {
+  return (
+    <span className="shrink-0 rounded-full bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-700">
+      Friendly
+    </span>
+  )
+}
+
 export function matchFormatLabel(
   match: Pick<Match, 'sport' | 'format' | 'best_of'>,
 ) {
@@ -55,53 +63,97 @@ export function matchFormatLabel(
   return `${SPORT_LABELS[match.sport]} · ${FORMAT_LABELS[match.format]}${bestOf}`
 }
 
-export function MatchCard({ match }: { match: Match }) {
+export interface QuickJoinProps {
+  viewerId: string | null
+  joiningMatchId: string | null
+  quickJoinError: { matchId: string; message: string } | null
+  onQuickJoin: (match: Match) => void
+}
+
+function canQuickJoin(match: Match, viewerId: string | null): boolean {
+  if (!viewerId || match.state !== 'open' || match.open_slots.length === 0) {
+    return false
+  }
+  return !match.participants.some((player) => player.user_id === viewerId)
+}
+
+export function MatchCard({
+  match,
+  quickJoin,
+}: {
+  match: Match
+  quickJoin?: QuickJoinProps
+}) {
   const names = match.participants.map((participant) => participant.name)
   const openSlotCount = match.open_slots.length
+  const showJoin = quickJoin ? canQuickJoin(match, quickJoin.viewerId) : false
+  const joining = quickJoin?.joiningMatchId === match.id
 
   return (
-    <Link
-      to={`/matches/${match.id}`}
-      className="block space-y-2 rounded-lg border border-slate-200 bg-white px-4 py-3 transition-colors hover:border-slate-300 hover:bg-slate-50"
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="truncate text-sm font-medium text-slate-900">
-            {matchFormatLabel(match)}
-          </p>
-          <p className="text-xs text-slate-500">
-            {match.group_id ? 'Group match' : 'General match'}
-          </p>
+    <div className="rounded-lg border border-slate-200 bg-white transition-colors hover:border-slate-300">
+      <Link
+        to={`/matches/${match.id}`}
+        className="block space-y-2 px-4 py-3 transition-colors hover:bg-slate-50"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="truncate text-sm font-medium text-slate-900">
+              {matchFormatLabel(match)}
+            </p>
+            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+              {match.friendly ? <FriendlyBadge /> : null}
+            </div>
+          </div>
+          <MatchStateBadge state={match.state} />
         </div>
-        <MatchStateBadge state={match.state} />
-      </div>
 
-      {names.length > 0 ? (
-        <p className="truncate text-sm text-slate-600">{names.join(', ')}</p>
-      ) : null}
+        {names.length > 0 ? (
+          <p className="truncate text-sm text-slate-600">{names.join(', ')}</p>
+        ) : null}
 
-      {openSlotCount > 0 ? (
-        <div className="flex flex-wrap gap-1.5">
-          {match.open_slots.map((side, index) => (
-            <span
-              key={`${side}-${index}`}
-              className="rounded-full border border-dashed border-slate-300 px-2 py-0.5 text-xs text-slate-600"
-            >
-              Team {side} open
-            </span>
-          ))}
+        {openSlotCount > 0 ? (
+          <div className="flex flex-wrap gap-1.5">
+            {match.open_slots.map((side, index) => (
+              <span
+                key={`${side}-${index}`}
+                className="rounded-full border border-dashed border-slate-300 px-2 py-0.5 text-xs text-slate-600"
+              >
+                Team {side} open
+              </span>
+            ))}
+          </div>
+        ) : null}
+      </Link>
+
+      {showJoin && quickJoin ? (
+        <div className="space-y-2 border-t border-slate-100 px-4 py-2.5">
+          <button
+            type="button"
+            disabled={quickJoin.joiningMatchId !== null}
+            onClick={() => quickJoin.onQuickJoin(match)}
+            className="w-full rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white transition-colors enabled:hover:bg-slate-800 disabled:opacity-50"
+          >
+            {joining ? 'Joining…' : 'Join match'}
+          </button>
+          {quickJoin.quickJoinError?.matchId === match.id ? (
+            <p role="alert" className="text-xs text-red-600">
+              {quickJoin.quickJoinError.message}
+            </p>
+          ) : null}
         </div>
       ) : null}
-    </Link>
+    </div>
   )
 }
 
 export function MatchList({
   matches,
   emptyMessage = 'No matches yet.',
+  quickJoin,
 }: {
   matches: Match[]
   emptyMessage?: string
+  quickJoin?: QuickJoinProps
 }) {
   if (matches.length === 0) {
     return <p className="text-sm text-slate-500">{emptyMessage}</p>
@@ -138,7 +190,7 @@ export function MatchList({
             <ul className="space-y-2">
               {stateMatches.map((match) => (
                 <li key={match.id}>
-                  <MatchCard match={match} />
+                  <MatchCard match={match} quickJoin={quickJoin} />
                 </li>
               ))}
             </ul>

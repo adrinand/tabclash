@@ -20,8 +20,8 @@ export function SignIn() {
   const state = (location.state ?? {}) as SignInLocationState
   const shownNotice = state.notice ?? notice
   const from = state.from
-  // Invite and match-share links need to survive the OIDC round-trip; normal
-  // routes keep using router state and leave storage untouched.
+  // Invite and match links need to survive the OIDC round-trip; normal routes
+  // keep using router state and leave storage untouched.
   const flowPath =
     typeof from === 'string' && isRememberedFlowPath(from) ? from : null
 
@@ -36,7 +36,7 @@ export function SignIn() {
     }
 
     // Reaching the sign-in screen any other way abandons any earlier invite
-    // or share-link flow, so drop its remembered path instead of replaying it
+    // or match-link flow, so drop its remembered path instead of replaying it
     // later.
     clearRedirect()
   }, [flowPath, status])

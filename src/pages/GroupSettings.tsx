@@ -20,6 +20,7 @@ import type {
   SportSettings,
 } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
+import { GroupSubNav } from '../components/GroupSubNav'
 import { SelectMenu } from '../components/SelectMenu'
 
 const SPORTS: Sport[] = ['foosball', 'table_tennis']
@@ -428,6 +429,8 @@ function SettingsContent({
           Back to {group.name}
         </Link>
       </div>
+
+      <GroupSubNav groupID={group.id} role={group.role} />
 
       <h1 className="text-xl font-semibold tracking-tight">Group settings</h1>
 

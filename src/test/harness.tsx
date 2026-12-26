@@ -12,47 +12,7 @@ export const me: Me = {
   email: 'ana@example.com',
   avatar: null,
   identities: [{ provider: 'google' }],
-  leaderboard_opt_in: false,
-  general_board_status: 'eligible',
-  is_platform_admin: false,
-  placement: [
-    {
-      sport: 'foosball',
-      format: 'singles',
-      matches: 7,
-      opponents: 3,
-      matches_required: 10,
-      opponents_required: 5,
-      placed: false,
-    },
-    {
-      sport: 'foosball',
-      format: 'doubles',
-      matches: 12,
-      opponents: 6,
-      matches_required: 10,
-      opponents_required: 5,
-      placed: true,
-    },
-    {
-      sport: 'table_tennis',
-      format: 'singles',
-      matches: 0,
-      opponents: 0,
-      matches_required: 10,
-      opponents_required: 5,
-      placed: false,
-    },
-    {
-      sport: 'table_tennis',
-      format: 'doubles',
-      matches: 4,
-      opponents: 2,
-      matches_required: 10,
-      opponents_required: 5,
-      placed: false,
-    },
-  ],
+  timezone: 'Europe/Madrid',
 }
 
 export const groups = {
@@ -75,6 +35,70 @@ export function json(body: unknown, status = 200): Response {
 
 export function unauthorized(): Response {
   return json({ error: { code: 'unauthorized', message: 'No session' } }, 401)
+}
+
+export const defaultStreak = {
+  timezone: 'Europe/Madrid',
+  week_start: '2026-12-21',
+  current_streak: 3,
+  longest_streak: 5,
+  current_week_has_match: false,
+  at_risk: true,
+}
+
+export const emptyRecap = {
+  week_start: '2026-12-14',
+  week_end: '2026-12-20',
+  starts_at: '2026-12-13T23:00:00Z',
+  ends_at: '2026-12-20T23:00:00Z',
+  timezone: 'Europe/Madrid',
+  has_matches: false,
+  matches: 0,
+  wins: 0,
+  losses: 0,
+  xp_earned: 0,
+  rating_deltas: [],
+  achievements: [],
+  best_win: null,
+  nemesis_changes: [],
+}
+
+export const defaultXP = {
+  total: 0,
+  level: 1,
+  level_floor: 0,
+  next_level_at: 100,
+  progress: 0,
+  level_span: 100,
+  recent: [],
+}
+
+export const defaultProfile = {
+  user_id: 'user-1',
+  name: 'Ana',
+  avatar: null,
+  is_owner: true,
+  achievements: [],
+}
+
+/** Background endpoints the authenticated shell fetches on every page. */
+export function appDefaults(url: string): Response | null {
+  if (url === '/api/notifications?limit=100') {
+    return json({ notifications: [] })
+  }
+  if (url === '/api/me/streak') {
+    return json(defaultStreak)
+  }
+  if (url.startsWith('/api/me/recap')) {
+    return json(emptyRecap)
+  }
+  if (url === '/api/me/xp') {
+    return json(defaultXP)
+  }
+  if (url === '/api/users/user-1/profile') {
+    return json(defaultProfile)
+  }
+  return null
 }
 
 export type Handler = (

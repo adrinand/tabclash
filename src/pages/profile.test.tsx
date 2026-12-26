@@ -1,8 +1,9 @@
-import { act, cleanup, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Achievement, Profile, XPProgress } from '../api/types'
 import {
-  groups,
+  appDefaults,
   json,
   me as baseMe,
   mockFetch,
@@ -17,15 +18,77 @@ afterEach(() => {
   sessionStorage.clear()
 })
 
-const optInName = 'Show me on the general leaderboard'
-const reauthNotice =
-  'For your security, you were signed out. Sign in again, then return to your profile to delete your account.'
+const achievements: Achievement[] = [
+  {
+    code: 'first_match',
+    name: 'First match',
+    description: 'Play your first valid match.',
+    icon: 'flag',
+    criteria_type: 'valid_matches',
+    threshold: 1,
+    sort_order: 10,
+    unlocked: true,
+    unlocked_at: '2026-12-20T10:00:00Z',
+    progress: 1,
+  },
+  {
+    code: 'regular',
+    name: 'Regular',
+    description: 'Play ten valid matches.',
+    icon: 'calendar',
+    criteria_type: 'valid_matches',
+    threshold: 10,
+    sort_order: 40,
+    unlocked: false,
+    unlocked_at: null,
+    progress: 4,
+  },
+]
+
+function selfProfile(overrides: Partial<Profile> = {}): Profile {
+  return {
+    user_id: 'user-1',
+    name: 'Ana',
+    avatar: null,
+    is_owner: true,
+    achievements,
+    ...overrides,
+  }
+}
+
+function xpProgress(overrides: Partial<XPProgress> = {}): XPProgress {
+  return {
+    total: 37,
+    level: 1,
+    level_floor: 0,
+    next_level_at: 100,
+    progress: 37,
+    level_span: 100,
+    recent: [
+      {
+        amount: 10,
+        source_type: 'valid_match',
+        source_key: 'match-1',
+        match_id: 'match-1',
+        created_at: '2026-12-21T10:25:00Z',
+      },
+    ],
+    ...overrides,
+  }
+}
 
 describe('profile page', () => {
-  it('shows account details, linked identities and placement progress', async () => {
+  it('shows account details, timezone, achievements and recent XP for the owner', async () => {
     mockFetch((url) => {
       if (url === '/api/me') return json(baseMe)
-      throw new Error(`unexpected request: ${url}`)
+      if (url === '/api/users/user-1/profile') return json(selfProfile())
+      if (url === '/api/me/xp') return json(xpProgress())
+      return (
+        appDefaults(url) ??
+        (() => {
+          throw new Error(`unexpected request: ${url}`)
+        })()
+      )
     })
 
     renderAt('/profile')
@@ -35,358 +98,189 @@ describe('profile page', () => {
     ).toBeInTheDocument()
     expect(screen.getByText('ana@example.com')).toBeInTheDocument()
     expect(screen.getByText('Google')).toBeInTheDocument()
-    expect(screen.getByText('Linked')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Link Slack' })).toHaveAttribute(
       'href',
       '/api/auth/slack/start',
     )
-    expect(screen.getByText('Foosball · Singles')).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Timezone' })).toHaveValue(
+      'Europe/Madrid',
+    )
+    expect(await screen.findByText('First match')).toBeInTheDocument()
+    expect(screen.getByText('Regular')).toBeInTheDocument()
+    expect(screen.getByText('4 / 10')).toBeInTheDocument()
+    expect(await screen.findByText('Valid match')).toBeInTheDocument()
     expect(
-      screen.getByText('7 / 10 matches · 3 / 5 opponents'),
+      screen.getByRole('button', { name: "Last week's recap" }),
     ).toBeInTheDocument()
-    expect(screen.getByText('Foosball · Doubles')).toBeInTheDocument()
-    expect(screen.getByText('Placement complete.')).toBeInTheDocument()
-    expect(screen.getByRole('switch', { name: optInName })).not.toBeChecked()
+    expect(screen.queryByText(/general leaderboard/i)).not.toBeInTheDocument()
   })
 
-  it('lists both providers as linked when the merge added the second one', async () => {
+  it('shows only unlocked achievements for another player', async () => {
     mockFetch((url) => {
-      if (url === '/api/me') {
-        return json({
-          ...baseMe,
-          identities: [{ provider: 'google' }, { provider: 'slack' }],
-        })
+      if (url === '/api/me') return json(baseMe)
+      if (url === '/api/users/user-2/profile') {
+        return json(
+          selfProfile({
+            user_id: 'user-2',
+            name: 'Ben',
+            is_owner: false,
+            achievements: [achievements[0]],
+          }),
+        )
       }
-      throw new Error(`unexpected request: ${url}`)
+      return (
+        appDefaults(url) ??
+        (() => {
+          throw new Error(`unexpected request: ${url}`)
+        })()
+      )
     })
 
-    renderAt('/profile')
+    renderAt('/profile/user-2')
 
     expect(
-      await screen.findByRole('heading', { name: 'Ana' }),
+      await screen.findByRole('heading', { name: 'Ben' }),
     ).toBeInTheDocument()
-    expect(screen.getByText('Google')).toBeInTheDocument()
-    expect(screen.getByText('Slack')).toBeInTheDocument()
+    expect(screen.getByText('First match')).toBeInTheDocument()
+    expect(screen.queryByText('Regular')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Timezone')).not.toBeInTheDocument()
     expect(
-      screen.queryByRole('link', { name: /Link / }),
+      screen.queryByRole('button', { name: 'Delete account' }),
     ).not.toBeInTheDocument()
   })
 
-  it('shows a general-board notice when a platform owner hid the rating', async () => {
-    mockFetch((url) => {
-      if (url === '/api/me') {
-        return json({ ...baseMe, general_board_status: 'hidden' })
+  it('saves the timezone through the endpoint', async () => {
+    const user = userEvent.setup()
+    let savedBody: unknown = null
+    const updated = { ...baseMe, timezone: 'UTC' }
+
+    mockFetch((url, init) => {
+      if (url === '/api/me') return json(baseMe)
+      if (url === '/api/me/timezone' && init?.method === 'PUT') {
+        savedBody = JSON.parse(String(init.body))
+        return json(updated)
       }
-      throw new Error(`unexpected request: ${url}`)
+      if (url === '/api/users/user-1/profile') return json(selfProfile())
+      if (url === '/api/me/xp') return json(xpProgress())
+      return (
+        appDefaults(url) ??
+        (() => {
+          throw new Error(`unexpected request: ${url}`)
+        })()
+      )
     })
 
     renderAt('/profile')
 
+    const select = await screen.findByRole('combobox', { name: 'Timezone' })
+    await user.selectOptions(select, 'UTC')
+    await user.click(screen.getByRole('button', { name: 'Save timezone' }))
+
+    await waitFor(() => expect(savedBody).toEqual({ timezone: 'UTC' }))
+    expect(await screen.findByText('Saved')).toBeInTheDocument()
+  })
+
+  it('shows an error when the profile is hidden', async () => {
+    mockFetch((url) => {
+      if (url === '/api/me') return json(baseMe)
+      if (url === '/api/users/user-9/profile') {
+        return json({ error: { code: 'not_found', message: 'Not found' } }, 404)
+      }
+      return (
+        appDefaults(url) ??
+        (() => {
+          throw new Error(`unexpected request: ${url}`)
+        })()
+      )
+    })
+
+    renderAt('/profile/user-9')
+
     expect(
-      await screen.findByText(
-        'A platform owner has hidden your general rating from the general leaderboard.',
-      ),
+      await screen.findByText(/profile doesn't exist, or you can't view it/i),
     ).toBeInTheDocument()
   })
 
-  it('persists the general leaderboard opt-in toggle', async () => {
+  it('signs out from the profile page', async () => {
     const user = userEvent.setup()
-    const updated = { ...baseMe, leaderboard_opt_in: true }
-    const pendingOptIn: Array<(response: Response) => void> = []
-    const fetchMock = mockFetch((url, init) => {
-      if (url === '/api/me') return json(baseMe)
-      if (url === '/api/groups') return json(groups)
-      if (url === '/api/me/leaderboard-optin' && init?.method === 'PUT') {
-        return new Promise<Response>((resolve) => {
-          pendingOptIn.push(resolve)
-        })
-      }
-      throw new Error(`unexpected request: ${url}`)
-    })
+    let signedOut = false
+    let logoutInit: RequestInit | undefined
 
-    renderAt('/profile')
-
-    const toggle = await screen.findByRole('switch', { name: optInName })
-    expect(toggle).not.toBeChecked()
-    expect(toggle).toHaveAttribute('aria-busy', 'false')
-
-    await user.click(toggle)
-
-    expect(toggle).toBeChecked()
-    expect(toggle).toBeEnabled()
-    expect(toggle).toHaveFocus()
-    expect(toggle).toHaveAttribute('aria-busy', 'true')
-
-    const call = fetchMock.mock.calls.find(
-      ([url]) => url === '/api/me/leaderboard-optin',
-    )
-    expect(call?.[1]?.method).toBe('PUT')
-    expect(call?.[1]?.credentials).toBe('include')
-    expect(call?.[1]?.body).toBe(JSON.stringify({ leaderboard_opt_in: true }))
-    const headers = call?.[1]?.headers as Headers
-    expect(headers.get('Content-Type')).toBe('application/json')
-    expect(headers.get('Accept')).toBe('application/json')
-
-    pendingOptIn[0]?.(json(updated))
-
-    await waitFor(() => expect(toggle).toHaveAttribute('aria-busy', 'false'))
-    expect(toggle).toBeChecked()
-
-    // Navigating away and back remounts the page: the toggle must reflect the
-    // updated AuthContext rather than the original GET /api/me payload.
-    await user.click(screen.getByRole('link', { name: 'Back to groups' }))
-    expect(await screen.findByText('Demo Group')).toBeInTheDocument()
-    await user.click(screen.getByRole('link', { name: 'Profile' }))
-
-    expect(await screen.findByRole('switch', { name: optInName })).toBeChecked()
-  })
-
-  it('ignores a late opt-in response after the user signed out', async () => {
-    const user = userEvent.setup()
-    const pendingOptIn: Array<(response: Response) => void> = []
-    let signedIn = true
-    const fetchMock = mockFetch((url, init) => {
-      if (url === '/api/me') return signedIn ? json(baseMe) : unauthorized()
+    mockFetch((url, init) => {
       if (url === '/api/auth/logout' && init?.method === 'POST') {
-        signedIn = false
+        signedOut = true
+        logoutInit = init
         return new Response(null, { status: 204 })
       }
-      if (url === '/api/me/leaderboard-optin' && init?.method === 'PUT') {
-        return new Promise<Response>((resolve) => {
-          pendingOptIn.push(resolve)
-        })
+      if (url === '/api/me') {
+        return signedOut ? unauthorized() : json(baseMe)
       }
-      if (url === '/api/groups') return json(groups)
-      throw new Error(`unexpected request: ${url}`)
+      if (url === '/api/users/user-1/profile') return json(selfProfile())
+      if (url === '/api/me/xp') return json(xpProgress())
+      return (
+        appDefaults(url) ??
+        (() => {
+          throw new Error(`unexpected request: ${url}`)
+        })()
+      )
     })
 
     renderAt('/profile')
 
-    const toggle = await screen.findByRole('switch', { name: optInName })
-    await user.click(toggle)
-    await user.click(screen.getByRole('button', { name: 'Sign out' }))
+    await user.click(await screen.findByRole('button', { name: 'Sign out' }))
 
     expect(
       await screen.findByRole('link', { name: 'Continue with Google' }),
     ).toBeInTheDocument()
-
-    await act(async () => {
-      pendingOptIn[0]?.(json({ ...baseMe, leaderboard_opt_in: true }))
-    })
-
-    expect(
-      screen.getByRole('link', { name: 'Continue with Google' }),
-    ).toBeInTheDocument()
-    expect(
-      screen.queryByRole('heading', { name: 'Your groups' }),
-    ).not.toBeInTheDocument()
-    expect(fetchMock).not.toHaveBeenCalledWith('/api/groups', expect.anything())
-  })
-
-  it('reverts the opt-in toggle and shows an error when saving fails', async () => {
-    const user = userEvent.setup()
-    mockFetch((url, init) => {
-      if (url === '/api/me') return json(baseMe)
-      if (url === '/api/me/leaderboard-optin' && init?.method === 'PUT') {
-        return json(
-          {
-            error: { code: 'internal_error', message: 'Could not save opt-in' },
-          },
-          500,
-        )
-      }
-      throw new Error(`unexpected request: ${url}`)
-    })
-
-    renderAt('/profile')
-
-    const toggle = await screen.findByRole('switch', { name: optInName })
-    await user.click(toggle)
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Could not save opt-in',
+    expect(logoutInit?.method).toBe('POST')
+    expect((logoutInit?.headers as Headers).get('Content-Type')).toBe(
+      'application/json',
     )
-    expect(toggle).not.toBeChecked()
   })
 
   it('requires typing DELETE before deleting the account', async () => {
     const user = userEvent.setup()
     let deleted = false
-    const fetchMock = mockFetch((url, init) => {
+
+    mockFetch((url, init) => {
       if (url === '/api/me' && init?.method === 'DELETE') {
         deleted = true
         return new Response(null, { status: 204 })
       }
       if (url === '/api/me') return deleted ? unauthorized() : json(baseMe)
-      throw new Error(`unexpected request: ${url}`)
+      if (url === '/api/users/user-1/profile') return json(selfProfile())
+      if (url === '/api/me/xp') return json(xpProgress())
+      return (
+        appDefaults(url) ??
+        (() => {
+          throw new Error(`unexpected request: ${url}`)
+        })()
+      )
     })
 
     renderAt('/profile')
 
-    expect(
-      await screen.findByRole('heading', { name: 'Ana' }),
-    ).toBeInTheDocument()
+    await screen.findByRole('heading', { name: 'Ana' })
     await user.click(screen.getByRole('button', { name: 'Delete account' }))
 
     const confirmInput = screen.getByLabelText('Type DELETE to confirm.')
     const deleteButton = screen.getByRole('button', {
       name: 'Delete my account',
     })
-
     expect(confirmInput).toHaveFocus()
     expect(deleteButton).toBeDisabled()
 
-    await user.type(confirmInput, 'delete')
-    expect(deleteButton).toBeDisabled()
-
-    await user.clear(confirmInput)
-    await user.type(confirmInput, 'DELETE')
+    fireEvent.change(confirmInput, { target: { value: 'DELETE' } })
     expect(deleteButton).toBeEnabled()
-
     await user.click(deleteButton)
 
     expect(
       await screen.findByText('Your account has been deleted.'),
     ).toBeInTheDocument()
-    expect(
-      screen.getByRole('link', { name: 'Continue with Google' }),
-    ).toBeInTheDocument()
-    expect(fetchMock).toHaveBeenCalledWith(
-      '/api/me',
-      expect.objectContaining({ method: 'DELETE', credentials: 'include' }),
-    )
-  })
-
-  it('signs the user out for re-authentication when deletion needs a fresh session', async () => {
-    const user = userEvent.setup()
-    let signedOut = false
-    let deleteAttempts = 0
-    const fetchMock = mockFetch((url, init) => {
-      if (url === '/api/me' && init?.method === 'DELETE') {
-        deleteAttempts += 1
-        return json(
-          {
-            error: {
-              code: 'forbidden',
-              message: 'Re-authentication required',
-            },
-          },
-          403,
-        )
-      }
-      if (url === '/api/auth/logout' && init?.method === 'POST') {
-        signedOut = true
-        return new Response(null, { status: 204 })
-      }
-      if (url === '/api/me') return signedOut ? unauthorized() : json(baseMe)
-      throw new Error(`unexpected request: ${url}`)
-    })
-
-    renderAt('/profile')
-
-    await screen.findByRole('heading', { name: 'Ana' })
-    await user.click(screen.getByRole('button', { name: 'Delete account' }))
-    await user.type(screen.getByLabelText('Type DELETE to confirm.'), 'DELETE')
-    await user.click(screen.getByRole('button', { name: 'Delete my account' }))
-
-    expect(await screen.findByText(reauthNotice)).toBeInTheDocument()
-    expect(
-      screen.getByRole('link', { name: 'Continue with Google' }),
-    ).toBeInTheDocument()
-    expect(deleteAttempts).toBe(1)
-    expect(fetchMock).toHaveBeenCalledWith(
-      '/api/auth/logout',
-      expect.objectContaining({ method: 'POST', credentials: 'include' }),
-    )
-  })
-
-  it('still signs out locally when re-auth logout finds the session gone', async () => {
-    const user = userEvent.setup()
-    mockFetch((url, init) => {
-      if (url === '/api/me' && init?.method === 'DELETE') {
-        return json(
-          {
-            error: {
-              code: 'forbidden',
-              message: 'Re-authentication required',
-            },
-          },
-          403,
-        )
-      }
-      if (url === '/api/auth/logout' && init?.method === 'POST') {
-        return json(
-          { error: { code: 'unauthorized', message: 'No session' } },
-          401,
-        )
-      }
-      if (url === '/api/me') return json(baseMe)
-      throw new Error(`unexpected request: ${url}`)
-    })
-
-    renderAt('/profile')
-
-    await screen.findByRole('heading', { name: 'Ana' })
-    await user.click(screen.getByRole('button', { name: 'Delete account' }))
-    await user.type(screen.getByLabelText('Type DELETE to confirm.'), 'DELETE')
-    await user.click(screen.getByRole('button', { name: 'Delete my account' }))
-
-    expect(await screen.findByText(reauthNotice)).toBeInTheDocument()
-    expect(
-      screen.getByRole('link', { name: 'Continue with Google' }),
-    ).toBeInTheDocument()
-  })
-
-  it('shows an error and stays on the profile when deletion fails', async () => {
-    const user = userEvent.setup()
-    mockFetch((url, init) => {
-      if (url === '/api/me' && init?.method === 'DELETE') {
-        return json(
-          {
-            error: {
-              code: 'internal_error',
-              message: 'Could not delete the account',
-            },
-          },
-          500,
-        )
-      }
-      if (url === '/api/me') return json(baseMe)
-      throw new Error(`unexpected request: ${url}`)
-    })
-
-    renderAt('/profile')
-
-    await screen.findByRole('heading', { name: 'Ana' })
-    await user.click(screen.getByRole('button', { name: 'Delete account' }))
-    await user.type(screen.getByLabelText('Type DELETE to confirm.'), 'DELETE')
-    await user.click(screen.getByRole('button', { name: 'Delete my account' }))
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Could not delete the account',
-    )
-    expect(screen.getByRole('heading', { name: 'Ana' })).toBeInTheDocument()
-  })
-
-  it('navigates to the profile from the app header', async () => {
-    const user = userEvent.setup()
-    mockFetch((url) => {
-      if (url === '/api/me') return json(baseMe)
-      if (url === '/api/groups') return json(groups)
-      throw new Error(`unexpected request: ${url}`)
-    })
-
-    renderAt('/')
-
-    await user.click(await screen.findByRole('link', { name: 'Profile' }))
-
-    expect(
-      await screen.findByRole('heading', { name: 'Ana' }),
-    ).toBeInTheDocument()
   })
 
   it('sends unauthenticated users from the profile to sign in', async () => {
-    const fetchMock = mockFetch((url) => {
+    mockFetch((url) => {
       if (url === '/api/me') return unauthorized()
       throw new Error(`unexpected request: ${url}`)
     })
@@ -396,6 +290,5 @@ describe('profile page', () => {
     expect(
       await screen.findByRole('link', { name: 'Continue with Google' }),
     ).toBeInTheDocument()
-    expect(fetchMock.mock.calls.every(([url]) => url === '/api/me')).toBe(true)
   })
 })

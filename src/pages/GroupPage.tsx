@@ -5,6 +5,7 @@ import { getGroup, removeMember } from '../api/groups'
 import type { GroupDetail, GroupRole } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { GroupMatchesFeed } from '../components/GroupMatchesFeed'
+import { GroupSubNav } from '../components/GroupSubNav'
 
 const ROLE_LABELS: Record<GroupRole, string> = {
   owner: 'Owner',
@@ -168,22 +169,7 @@ export function GroupPage() {
         ) : null}
       </header>
 
-      <nav aria-label="Group" className="flex flex-wrap gap-3 text-sm">
-        <Link
-          to={`/groups/${group.id}/members`}
-          className="rounded-lg border border-slate-300 px-3 py-2 font-medium text-slate-900 transition-colors hover:border-slate-400 hover:bg-slate-50"
-        >
-          Members
-        </Link>
-        {manage ? (
-          <Link
-            to={`/groups/${group.id}/settings`}
-            className="rounded-lg border border-slate-300 px-3 py-2 font-medium text-slate-900 transition-colors hover:border-slate-400 hover:bg-slate-50"
-          >
-            Settings
-          </Link>
-        ) : null}
-      </nav>
+      <GroupSubNav groupID={group.id} role={group.role} />
 
       <section
         aria-labelledby="invite-heading"

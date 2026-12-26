@@ -1,16 +1,30 @@
-import { useEffect, useRef, useState } from 'react'
-import { Link, Navigate, useLocation, useNavigate } from 'react-router'
-import { deleteAccount, logout, setLeaderboardOptIn } from '../api/account'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Link,
+  Navigate,
+  useLocation,
+  useNavigate,
+  useParams,
+} from 'react-router'
+import {
+  deleteAccount,
+  logout,
+  setTimezone as saveTimezone,
+} from '../api/account'
 import { startUrl } from '../api/auth'
 import { ApiError } from '../api/client'
+import { getProfile, getXP } from '../api/engagement'
 import type {
   AuthProvider,
-  GeneralBoardStatus,
-  MatchFormat,
-  Sport,
+  Profile as ProfileData,
+  XPGain,
+  XPProgress,
 } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
+import { rememberTimezoneChoice } from '../auth/preferences'
 import { clearRedirect } from '../auth/redirect'
+import { AchievementBadge } from '../components/Achievements'
+import { useWeeklyRecap } from '../notifications/WeeklyRecapContext'
 
 interface ProfileLocationState {
   notice?: string
@@ -23,48 +37,104 @@ const PROVIDER_LABELS: Record<AuthProvider, string> = {
   slack: 'Slack',
 }
 
-const SPORT_LABELS: Record<Sport, string> = {
-  foosball: 'Foosball',
-  table_tennis: 'Table tennis',
-}
-
-const FORMAT_LABELS: Record<MatchFormat, string> = {
-  singles: 'Singles',
-  doubles: 'Doubles',
-}
-
-const BOARD_STATUS_NOTES: Record<GeneralBoardStatus, string | null> = {
-  eligible: null,
-  hidden:
-    'A platform owner has hidden your general rating from the general leaderboard.',
-  banned:
-    'A platform owner has banned this account from the general leaderboard. Your matches no longer count toward general ratings.',
-}
-
 const REAUTH_NOTICE =
   'For your security, you were signed out. Sign in again, then return to your profile to delete your account.'
 
+const XP_SOURCE_LABELS: Record<string, string> = {
+  valid_match: 'Valid match',
+  match_win: 'Match win',
+  explicit_confirmation: 'Confirmed a result',
+  achievement_unlocked: 'Achievement unlocked',
+}
+
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean)
-
-  if (parts.length === 0) {
-    return '?'
-  }
-
+  if (parts.length === 0) return '?'
   const first = parts[0]?.charAt(0) ?? ''
   const last = parts.length > 1 ? (parts.at(-1)?.charAt(0) ?? '') : ''
   return `${first}${last}`.toUpperCase()
 }
 
-export function Profile() {
+function readSupportedTimezones(): string[] {
+  try {
+    const intl = Intl as unknown as {
+      supportedValuesOf?: (key: string) => string[]
+    }
+    return intl.supportedValuesOf?.('timeZone') ?? []
+  } catch {
+    return []
+  }
+}
+
+function supportedTimezones(current: string): string[] {
+  const unique = new Set(readSupportedTimezones())
+  unique.add('UTC')
+  unique.add(current)
+  return Array.from(unique).sort((a, b) => a.localeCompare(b))
+}
+
+function XPRecentList({ recent }: { recent: XPGain[] }) {
+  if (recent.length === 0) {
+    return <p className="text-sm text-slate-500">No XP gains yet.</p>
+  }
+  return (
+    <ul className="divide-y divide-slate-100">
+      {recent.map((gain, index) => (
+        <li
+          key={`${gain.source_type}/${gain.source_key}/${gain.created_at}/${index}`}
+          className="flex items-center justify-between gap-3 py-2 text-sm"
+        >
+          <div className="min-w-0">
+            <p className="truncate text-slate-900">
+              {XP_SOURCE_LABELS[gain.source_type] ?? gain.source_type}
+            </p>
+            <p className="text-xs text-slate-500">
+              <time dateTime={gain.created_at}>
+                {new Date(gain.created_at).toLocaleString()}
+              </time>
+            </p>
+          </div>
+          <span className="shrink-0 font-semibold tabular-nums text-emerald-700">
+            +{gain.amount}
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+type ProfileState =
+  | { status: 'loading' }
+  | { status: 'loaded'; profile: ProfileData }
+  | { status: 'error'; message: string }
+
+export function ProfileRoute() {
+  const { userId } = useParams()
+  return <Profile key={userId ?? 'self'} userId={userId} />
+}
+
+function Profile({ userId }: { userId?: string }) {
   const { me, refresh, updateMe, clearSession } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const notice = (location.state as ProfileLocationState | null)?.notice
+  const { openRecap } = useWeeklyRecap()
 
-  const [optIn, setOptIn] = useState(me?.leaderboard_opt_in ?? false)
-  const [savingOptIn, setSavingOptIn] = useState(false)
-  const [optInError, setOptInError] = useState<string | null>(null)
+  const targetId = userId ?? me?.id ?? ''
+  const isSelf = me !== null && targetId === me.id
+
+  const [state, setState] = useState<ProfileState>({ status: 'loading' })
+  const [xp, setXP] = useState<XPProgress | null>(null)
+  const [xpError, setXpError] = useState(false)
+
+  const [timezoneDraft, setTimezoneDraft] = useState<string | null>(null)
+  const timezone = timezoneDraft ?? me?.timezone ?? 'UTC'
+  const [savingTimezone, setSavingTimezone] = useState(false)
+  const [timezoneError, setTimezoneError] = useState<string | null>(null)
+  const [timezoneSaved, setTimezoneSaved] = useState(false)
+
+  const [signingOut, setSigningOut] = useState(false)
+  const [signOutError, setSignOutError] = useState<string | null>(null)
 
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [confirmText, setConfirmText] = useState('')
@@ -72,11 +142,61 @@ export function Profile() {
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const confirmInputRef = useRef<HTMLInputElement>(null)
 
+  const timezones = useMemo(() => supportedTimezones(timezone), [timezone])
+
   useEffect(() => {
     if (confirmOpen) {
       confirmInputRef.current?.focus()
     }
   }, [confirmOpen])
+
+  useEffect(() => {
+    if (!targetId) return
+    let active = true
+
+    getProfile(targetId).then(
+      (profile) => {
+        if (active) setState({ status: 'loaded', profile })
+      },
+      (caught: unknown) => {
+        if (!active) return
+        if (caught instanceof ApiError && caught.status === 401) {
+          void refresh()
+          return
+        }
+        setState({
+          status: 'error',
+          message:
+            caught instanceof ApiError && caught.status === 404
+              ? "This profile doesn't exist, or you can't view it."
+              : caught instanceof Error
+                ? caught.message
+                : 'Could not load this profile.',
+        })
+      },
+    )
+
+    if (isSelf) {
+      getXP().then(
+        (progress) => {
+          if (active) setXP(progress)
+        },
+        () => {
+          if (active) setXpError(true)
+        },
+      )
+    }
+
+    return () => {
+      active = false
+    }
+  }, [isSelf, refresh, targetId])
+
+  useEffect(() => {
+    if (location.hash === '#achievements' && state.status === 'loaded') {
+      document.getElementById('achievements')?.scrollIntoView?.()
+    }
+  }, [location.hash, state.status])
 
   if (!me) {
     return <Navigate to="/signin" replace />
@@ -88,33 +208,50 @@ export function Profile() {
   const unlinkedProviders = PROVIDERS.filter(
     (provider) => !linkedProviders.has(provider),
   )
-  const placements = me.placement ?? []
-  const boardStatusNote = BOARD_STATUS_NOTES[me.general_board_status]
-  const currentOptIn = me.leaderboard_opt_in
+  const currentUserID = me.id
 
-  async function handleOptInChange(next: boolean) {
-    setOptIn(next)
-    setSavingOptIn(true)
-    setOptInError(null)
+  async function handleTimezoneSave() {
+    setSavingTimezone(true)
+    setTimezoneError(null)
+    setTimezoneSaved(false)
 
     try {
-      const updated = await setLeaderboardOptIn(next)
+      const updated = await saveTimezone(timezone)
       updateMe(updated)
-      setOptIn(updated.leaderboard_opt_in)
+      setTimezoneDraft(null)
+      setTimezoneSaved(true)
+      rememberTimezoneChoice(currentUserID)
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) {
         await refresh()
         return
       }
-
-      setOptIn(currentOptIn)
-      setOptInError(
-        caught instanceof ApiError
+      setTimezoneError(
+        caught instanceof Error
           ? caught.message
-          : 'Could not update your leaderboard preference. Try again.',
+          : 'Could not save your timezone. Try again.',
       )
     } finally {
-      setSavingOptIn(false)
+      setSavingTimezone(false)
+    }
+  }
+
+  async function handleSignOut() {
+    setSigningOut(true)
+    setSignOutError(null)
+    try {
+      await logout()
+      clearRedirect()
+      await refresh()
+      navigate('/signin', { replace: true })
+    } catch (caught) {
+      setSignOutError(
+        caught instanceof Error
+          ? caught.message
+          : 'Could not sign out. Try again.',
+      )
+    } finally {
+      setSigningOut(false)
     }
   }
 
@@ -133,16 +270,13 @@ export function Profile() {
           await refresh()
           return
         }
-
         if (caught.status === 403) {
           await handleReauth()
           return
         }
-
         setDeleteError(caught.message)
         return
       }
-
       setDeleteError('Could not delete your account. Try again.')
     } finally {
       setDeleting(false)
@@ -155,7 +289,7 @@ export function Profile() {
     } catch (caught) {
       if (!(caught instanceof ApiError && caught.status === 401)) {
         setDeleteError(
-          caught instanceof ApiError
+          caught instanceof Error
             ? caught.message
             : 'Could not sign out. Try again.',
         )
@@ -168,16 +302,34 @@ export function Profile() {
     navigate('/signin', { replace: true })
   }
 
+  const profile = state.status === 'loaded' ? state.profile : null
+
   return (
     <main className="mx-auto max-w-md space-y-6 px-4 py-6">
-      <div>
+      <div className="flex items-center justify-between gap-3">
         <Link
-          to="/groups"
+          to={isSelf ? '/groups' : '/matches'}
           className="text-sm text-slate-600 underline transition-colors hover:text-slate-900"
         >
-          Back to groups
+          {isSelf ? 'Back to groups' : 'Back to matches'}
         </Link>
+        {isSelf ? (
+          <button
+            type="button"
+            disabled={signingOut}
+            onClick={() => void handleSignOut()}
+            className="text-sm text-slate-600 transition-colors enabled:hover:text-slate-900 disabled:opacity-50"
+          >
+            {signingOut ? 'Signing out…' : 'Sign out'}
+          </button>
+        ) : null}
       </div>
+
+      {signOutError ? (
+        <p role="alert" className="text-sm text-red-600">
+          {signOutError}
+        </p>
+      ) : null}
 
       {notice ? (
         <p
@@ -188,229 +340,299 @@ export function Profile() {
         </p>
       ) : null}
 
-      <header className="flex items-center gap-4">
-        {me.avatar ? (
-          <img
-            src={me.avatar}
-            alt=""
-            className="h-16 w-16 rounded-full object-cover"
-          />
-        ) : (
-          <div
-            aria-hidden="true"
-            className="flex h-16 w-16 items-center justify-center rounded-full bg-slate-200 text-xl font-semibold text-slate-700"
-          >
-            {initials(me.name)}
-          </div>
-        )}
-        <div className="min-w-0">
-          <h1 className="truncate text-xl font-semibold tracking-tight">
-            {me.name}
-          </h1>
-          <p className="truncate text-sm text-slate-500">
-            {me.email ?? 'No email on file'}
-          </p>
-        </div>
-      </header>
-
-      <section
-        aria-labelledby="identities-heading"
-        className="space-y-3 rounded-lg border border-slate-200 bg-white p-4"
-      >
-        <h2
-          id="identities-heading"
-          className="text-sm font-semibold text-slate-900"
-        >
-          Linked sign-in providers
-        </h2>
-        <ul className="space-y-2">
-          {me.identities.map((identity) => (
-            <li
-              key={identity.provider}
-              className="flex items-center justify-between text-sm"
-            >
-              <span>{PROVIDER_LABELS[identity.provider]}</span>
-              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
-                Linked
-              </span>
-            </li>
-          ))}
-        </ul>
-        {unlinkedProviders.length > 0 ? (
-          <div className="space-y-2 border-t border-slate-100 pt-3">
-            <p className="text-xs text-slate-500">
-              You can link another provider using the same verified email.
-              You&apos;ll be asked to confirm the merge.
-            </p>
-            {unlinkedProviders.map((provider) => (
-              <a
-                key={provider}
-                href={startUrl(provider)}
-                className="block rounded-lg border border-slate-300 px-3 py-2 text-center text-sm font-medium text-slate-900"
-              >
-                Link {PROVIDER_LABELS[provider]}
-              </a>
-            ))}
-          </div>
-        ) : null}
-      </section>
-
-      <section
-        aria-labelledby="general-board-heading"
-        className="space-y-4 rounded-lg border border-slate-200 bg-white p-4"
-      >
-        <div className="space-y-1">
-          <h2
-            id="general-board-heading"
-            className="text-sm font-semibold text-slate-900"
-          >
-            General leaderboard
-          </h2>
-          <p className="text-xs text-slate-500">
-            Opting in does not rank you by itself. You need 10 valid matches
-            against at least 5 different opponents in a sport and format before
-            your general rating is shown.
-          </p>
-        </div>
-
-        <label className="flex items-center justify-between gap-3 text-sm text-slate-900">
-          <span>Show me on the general leaderboard</span>
-          <input
-            type="checkbox"
-            role="switch"
-            checked={optIn}
-            aria-busy={savingOptIn}
-            onClick={(event) => {
-              if (savingOptIn) {
-                event.preventDefault()
-              }
-            }}
-            onChange={(event) => void handleOptInChange(event.target.checked)}
-            className="h-5 w-9 shrink-0 accent-slate-900"
-          />
-        </label>
-
-        {optInError ? (
-          <p role="alert" className="text-sm text-red-600">
-            {optInError}
-          </p>
-        ) : null}
-
-        {boardStatusNote ? (
-          <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
-            {boardStatusNote}
-          </p>
-        ) : null}
-
-        <div className="space-y-2 border-t border-slate-100 pt-3">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Placement progress
-          </h3>
-          {placements.length === 0 ? (
-            <p className="text-sm text-slate-500">No placement data yet.</p>
-          ) : (
-            <ul className="space-y-2">
-              {placements.map((progress) => (
-                <li
-                  key={`${progress.sport}/${progress.format}`}
-                  className="rounded-lg bg-slate-50 px-3 py-2"
-                >
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="font-medium text-slate-900">
-                      {SPORT_LABELS[progress.sport]} ·{' '}
-                      {FORMAT_LABELS[progress.format]}
-                    </span>
-                    <span className="text-xs text-slate-500">
-                      {progress.placed ? 'Placed' : 'Unranked'}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-600">
-                    {progress.placed
-                      ? 'Placement complete.'
-                      : `${progress.matches} / ${progress.matches_required} matches · ${progress.opponents} / ${progress.opponents_required} opponents`}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </section>
-
-      <section
-        aria-labelledby="delete-account-heading"
-        className="space-y-3 rounded-lg border border-red-200 bg-white p-4"
-      >
-        <h2
-          id="delete-account-heading"
-          className="text-sm font-semibold text-red-700"
-        >
-          Delete account
-        </h2>
-        <p className="text-xs text-slate-600">
-          Deleting anonymizes your account: your name becomes &quot;Deleted
-          user&quot;, and your email, avatar, sign-in identities and sessions
-          are removed. Your match history is kept so other players&apos; ratings
-          and history stay correct. This cannot be undone.
+      {state.status === 'loading' ? (
+        <p role="status" className="text-sm text-slate-500">
+          Loading profile…
         </p>
-
-        {!confirmOpen ? (
-          <button
-            type="button"
-            onClick={() => setConfirmOpen(true)}
-            className="rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-700 transition-colors enabled:hover:bg-red-50 disabled:opacity-50"
-          >
-            Delete account
-          </button>
-        ) : (
-          <div className="space-y-3">
-            <div className="space-y-1">
-              <label
-                htmlFor="delete-confirm"
-                className="text-sm text-slate-700"
-              >
-                Type DELETE to confirm.
-              </label>
-              <input
-                id="delete-confirm"
-                ref={confirmInputRef}
-                value={confirmText}
-                onChange={(event) => setConfirmText(event.target.value)}
-                autoComplete="off"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+      ) : state.status === 'error' ? (
+        <p role="alert" className="text-sm text-red-600">
+          {state.message}
+        </p>
+      ) : profile ? (
+        <>
+          <header className="flex items-center gap-4">
+            {profile.avatar ? (
+              <img
+                src={profile.avatar}
+                alt=""
+                className="h-16 w-16 rounded-full object-cover"
               />
+            ) : (
+              <div
+                aria-hidden="true"
+                className="flex h-16 w-16 items-center justify-center rounded-full bg-slate-200 text-xl font-semibold text-slate-700"
+              >
+                {initials(profile.name)}
+              </div>
+            )}
+            <div className="min-w-0">
+              <h1 className="truncate text-xl font-semibold tracking-tight">
+                {profile.name}
+              </h1>
+              {isSelf ? (
+                <p className="truncate text-sm text-slate-500">
+                  {me.email ?? 'No email on file'}
+                </p>
+              ) : null}
             </div>
+          </header>
 
-            {deleteError ? (
-              <p role="alert" className="text-sm text-red-600">
-                {deleteError}
+          {isSelf ? (
+            <>
+              <section
+                aria-labelledby="identities-heading"
+                className="space-y-3 rounded-lg border border-slate-200 bg-white p-4"
+              >
+                <h2
+                  id="identities-heading"
+                  className="text-sm font-semibold text-slate-900"
+                >
+                  Linked sign-in providers
+                </h2>
+                <ul className="space-y-2">
+                  {me.identities.map((identity) => (
+                    <li
+                      key={identity.provider}
+                      className="flex items-center justify-between text-sm"
+                    >
+                      <span>{PROVIDER_LABELS[identity.provider]}</span>
+                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
+                        Linked
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                {unlinkedProviders.length > 0 ? (
+                  <div className="space-y-2 border-t border-slate-100 pt-3">
+                    <p className="text-xs text-slate-500">
+                      You can link another provider using the same verified
+                      email. You&apos;ll be asked to confirm the merge.
+                    </p>
+                    {unlinkedProviders.map((provider) => (
+                      <a
+                        key={provider}
+                        href={startUrl(provider)}
+                        className="block rounded-lg border border-slate-300 px-3 py-2 text-center text-sm font-medium text-slate-900"
+                      >
+                        Link {PROVIDER_LABELS[provider]}
+                      </a>
+                    ))}
+                  </div>
+                ) : null}
+              </section>
+
+              <section
+                aria-labelledby="timezone-heading"
+                className="space-y-3 rounded-lg border border-slate-200 bg-white p-4"
+              >
+                <div className="space-y-1">
+                  <h2
+                    id="timezone-heading"
+                    className="text-sm font-semibold text-slate-900"
+                  >
+                    Timezone
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Weekly streaks and recaps use your local Monday–Sunday
+                    calendar.
+                  </p>
+                </div>
+                <label htmlFor="profile-timezone" className="sr-only">
+                  Timezone
+                </label>
+                <select
+                  id="profile-timezone"
+                  value={timezone}
+                  disabled={savingTimezone}
+                  onChange={(event) => {
+                    setTimezoneDraft(event.target.value)
+                    setTimezoneSaved(false)
+                  }}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                >
+                  {timezones.map((zone) => (
+                    <option key={zone} value={zone}>
+                      {zone}
+                    </option>
+                  ))}
+                </select>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    disabled={savingTimezone || timezone === me.timezone}
+                    onClick={() => void handleTimezoneSave()}
+                    className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    {savingTimezone ? 'Saving…' : 'Save timezone'}
+                  </button>
+                  {timezoneSaved ? (
+                    <span role="status" className="text-xs text-emerald-700">
+                      Saved
+                    </span>
+                  ) : null}
+                </div>
+                {timezoneError ? (
+                  <p role="alert" className="text-sm text-red-600">
+                    {timezoneError}
+                  </p>
+                ) : null}
+              </section>
+
+              <section className="space-y-2 rounded-lg border border-slate-200 bg-white p-4">
+                <h2 className="text-sm font-semibold text-slate-900">
+                  Last week
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Take another look at last week&apos;s results and awards.
+                </p>
+                <button
+                  type="button"
+                  onClick={openRecap}
+                  className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50"
+                >
+                  Last week&apos;s recap
+                </button>
+              </section>
+            </>
+          ) : null}
+
+          <section
+            id="achievements"
+            aria-labelledby="achievements-heading"
+            className="space-y-3 rounded-lg border border-slate-200 bg-white p-4"
+          >
+            <h2
+              id="achievements-heading"
+              className="text-sm font-semibold text-slate-900"
+            >
+              Achievements
+            </h2>
+            {profile.achievements.length === 0 ? (
+              <p className="text-sm text-slate-500">
+                No unlocked achievements yet.
               </p>
-            ) : null}
+            ) : (
+              <ul className="space-y-2">
+                {profile.achievements.map((achievement) => (
+                  <AchievementBadge
+                    key={achievement.code}
+                    achievement={achievement}
+                  />
+                ))}
+              </ul>
+            )}
+          </section>
 
-            <div className="flex gap-3">
-              <button
-                type="button"
-                disabled={confirmText !== 'DELETE' || deleting}
-                onClick={() => void handleDelete()}
-                className="flex-1 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition-colors enabled:hover:bg-red-700 disabled:opacity-50"
+          {isSelf ? (
+            <>
+              <section
+                aria-labelledby="xp-recent-heading"
+                className="space-y-2 rounded-lg border border-slate-200 bg-white p-4"
               >
-                {deleting ? 'Deleting…' : 'Delete my account'}
-              </button>
-              <button
-                type="button"
-                disabled={deleting}
-                onClick={() => {
-                  setConfirmOpen(false)
-                  setConfirmText('')
-                  setDeleteError(null)
-                }}
-                className="flex-1 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50 disabled:opacity-50"
+                <h2
+                  id="xp-recent-heading"
+                  className="text-sm font-semibold text-slate-900"
+                >
+                  Recent XP
+                </h2>
+                {xp ? (
+                  <>
+                    <p className="text-xs text-slate-500">
+                      Level {xp.level} · {xp.total} XP
+                    </p>
+                    <XPRecentList recent={xp.recent} />
+                  </>
+                ) : xpError ? (
+                  <p role="alert" className="text-sm text-red-600">
+                    Could not load recent XP.
+                  </p>
+                ) : (
+                  <p role="status" className="text-sm text-slate-500">
+                    Loading XP…
+                  </p>
+                )}
+              </section>
+
+              <section
+                aria-labelledby="delete-account-heading"
+                className="space-y-3 rounded-lg border border-red-200 bg-white p-4"
               >
-                Cancel
-              </button>
-            </div>
-          </div>
-        )}
-      </section>
+                <h2
+                  id="delete-account-heading"
+                  className="text-sm font-semibold text-red-700"
+                >
+                  Delete account
+                </h2>
+                <p className="text-xs text-slate-600">
+                  Deleting anonymizes your account: your name becomes
+                  &quot;Deleted user&quot;, and your email, avatar, sign-in
+                  identities and sessions are removed. Your match history is
+                  kept so other players&apos; ratings and history stay correct.
+                  This cannot be undone.
+                </p>
+
+                {!confirmOpen ? (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmOpen(true)}
+                    className="rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-700 transition-colors enabled:hover:bg-red-50 disabled:opacity-50"
+                  >
+                    Delete account
+                  </button>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="delete-confirm"
+                        className="text-sm text-slate-700"
+                      >
+                        Type DELETE to confirm.
+                      </label>
+                      <input
+                        id="delete-confirm"
+                        ref={confirmInputRef}
+                        value={confirmText}
+                        onChange={(event) => setConfirmText(event.target.value)}
+                        autoComplete="off"
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      />
+                    </div>
+
+                    {deleteError ? (
+                      <p role="alert" className="text-sm text-red-600">
+                        {deleteError}
+                      </p>
+                    ) : null}
+
+                    <div className="flex gap-3">
+                      <button
+                        type="button"
+                        disabled={confirmText !== 'DELETE' || deleting}
+                        onClick={() => void handleDelete()}
+                        className="flex-1 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition-colors enabled:hover:bg-red-700 disabled:opacity-50"
+                      >
+                        {deleting ? 'Deleting…' : 'Delete my account'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deleting}
+                        onClick={() => {
+                          setConfirmOpen(false)
+                          setConfirmText('')
+                          setDeleteError(null)
+                        }}
+                        className="flex-1 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50 disabled:opacity-50"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </section>
+            </>
+          ) : null}
+        </>
+      ) : null}
     </main>
   )
 }

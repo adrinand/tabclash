@@ -10,19 +10,19 @@ import { GroupSettings } from './pages/GroupSettings'
 import { GroupsPage } from './pages/GroupsPage'
 import { Home } from './pages/Home'
 import { JoinGroup } from './pages/JoinGroup'
+import { LeaderboardPage } from './pages/LeaderboardPage'
 import { MatchDetail } from './pages/MatchDetail'
 import { MatchesPage } from './pages/MatchesPage'
 import { MergeConfirm } from './pages/MergeConfirm'
 import { GroupsOnboarding } from './pages/GroupsOnboarding'
-import { Profile } from './pages/Profile'
-import { SharePreview } from './pages/SharePreview'
+import { NotificationsPage } from './pages/NotificationsPage'
+import { ProfileRoute } from './pages/Profile'
 import { SignIn } from './pages/SignIn'
 
 export const routes = [
   { path: '/signin', element: <SignIn /> },
   { path: '/auth/callback/:provider', element: <AuthCallback /> },
   { path: '/auth/merge', element: <MergeConfirm /> },
-  { path: '/m/:token', element: <SharePreview /> },
   {
     element: <RequireAuth />,
     children: [
@@ -36,8 +36,11 @@ export const routes = [
           { path: 'matches/:id', element: <MatchDetail /> },
           { path: 'groups', element: <GroupsPage /> },
           { path: 'groups/new', element: <CreateGroup /> },
-          { path: 'profile', element: <Profile /> },
+          { path: 'profile', element: <ProfileRoute /> },
+          { path: 'profile/:userId', element: <ProfileRoute /> },
+          { path: 'notifications', element: <NotificationsPage /> },
           { path: 'groups/:id', element: <GroupPage /> },
+          { path: 'groups/:id/leaderboard', element: <LeaderboardPage /> },
           { path: 'groups/:id/members', element: <GroupMembers /> },
           { path: 'groups/:id/settings', element: <GroupSettings /> },
           { path: 'join/:token', element: <JoinGroup /> },

@@ -1,18 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { ApiError } from '../api/client'
 import { listMembers } from '../api/groups'
-import { listGroupMatches } from '../api/matches'
+import { joinMatch, listGroupMatches } from '../api/matches'
 import type {
   GroupDetail,
   GroupMember,
   Match,
   MatchFormat,
+  MatchSide,
   MatchState,
   Sport,
 } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { MatchList } from './MatchList'
+import { PullToRefresh } from './PullToRefresh'
+import { RefreshButton } from './RefreshButton'
 import { SelectMenu } from './SelectMenu'
 
 interface Filters {
@@ -37,8 +40,19 @@ function canCreateInGroup(group: GroupDetail): boolean {
   )
 }
 
+export function pickQuickJoinSide(openSlots: MatchSide[]): MatchSide {
+  const sides = (['A', 'B'] as MatchSide[]).filter((side) =>
+    openSlots.includes(side),
+  )
+  if (sides.length <= 1) {
+    return sides[0] ?? 'A'
+  }
+  return Math.random() < 0.5 ? 'A' : 'B'
+}
+
 export function GroupMatchesFeed({ group }: { group: GroupDetail }) {
-  const { refresh } = useAuth()
+  const { me, refresh } = useAuth()
+  const navigate = useNavigate()
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS)
   const [matches, setMatches] = useState<Match[]>([])
   const [nextCursor, setNextCursor] = useState<string | null>(null)
@@ -48,7 +62,13 @@ export function GroupMatchesFeed({ group }: { group: GroupDetail }) {
   const [error, setError] = useState<string | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null)
+  const [refreshing, setRefreshing] = useState(false)
   const [members, setMembers] = useState<GroupMember[]>([])
+  const [joiningMatchId, setJoiningMatchId] = useState<string | null>(null)
+  const [quickJoinError, setQuickJoinError] = useState<{
+    matchId: string
+    message: string
+  } | null>(null)
   const listSeqRef = useRef(0)
   const loadMoreSeqRef = useRef(0)
   const membersSeqRef = useRef(0)
@@ -63,6 +83,7 @@ export function GroupMatchesFeed({ group }: { group: GroupDetail }) {
     setError(null)
     setLoadMoreError(null)
     setLoadingMore(false)
+    setQuickJoinError(null)
   }, [])
 
   const load = useCallback(async () => {
@@ -95,6 +116,41 @@ export function GroupMatchesFeed({ group }: { group: GroupDetail }) {
         caught instanceof Error ? caught.message : 'Could not load matches.',
       )
       setStatus('error')
+    }
+  }, [filters, group.id, refresh])
+
+  const refreshFeed = useCallback(async () => {
+    const seq = ++listSeqRef.current
+    loadMoreSeqRef.current += 1
+    setRefreshing(true)
+    setLoadMoreError(null)
+
+    try {
+      const page = await listGroupMatches(group.id, {
+        sport: filters.sport || undefined,
+        format: filters.format || undefined,
+        state: filters.state || undefined,
+        player: filters.player || undefined,
+      })
+      if (seq !== listSeqRef.current) return
+      setMatches(page.matches)
+      setNextCursor(page.next_cursor)
+      setStatus('loaded')
+      setError(null)
+    } catch (caught) {
+      if (seq !== listSeqRef.current) return
+      if (caught instanceof ApiError && caught.status === 401) {
+        await refresh()
+        return
+      }
+      setError(
+        caught instanceof Error ? caught.message : 'Could not load matches.',
+      )
+      setStatus('error')
+    } finally {
+      if (seq === listSeqRef.current) {
+        setRefreshing(false)
+      }
     }
   }, [filters, group.id, refresh])
 
@@ -203,124 +259,167 @@ export function GroupMatchesFeed({ group }: { group: GroupDetail }) {
     }
   }
 
+  async function handleQuickJoin(match: Match) {
+    setJoiningMatchId(match.id)
+    setQuickJoinError(null)
+
+    try {
+      const side = pickQuickJoinSide(match.open_slots)
+      const detail = await joinMatch(match.id, side)
+      navigate(`/matches/${detail.id}`)
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) {
+        await refresh()
+        return
+      }
+
+      const message =
+        caught instanceof ApiError && caught.status === 409
+          ? 'That match is no longer open or the team filled up.'
+          : caught instanceof ApiError && caught.status === 404
+            ? "This match doesn't exist, or you're not a member."
+            : caught instanceof Error
+              ? caught.message
+              : 'Could not join the match. Try again.'
+      setQuickJoinError({ matchId: match.id, message })
+      void refreshFeed()
+    } finally {
+      setJoiningMatchId(null)
+    }
+  }
+
   return (
-    <section aria-labelledby="group-matches-heading" className="space-y-3">
-      <div className="flex items-center justify-between gap-3">
-        <h2
-          id="group-matches-heading"
-          className="text-sm font-semibold text-slate-900"
-        >
-          Matches
-        </h2>
-        {canCreateInGroup(group) ? (
-          <Link
-            to={`/matches/new?group=${encodeURIComponent(group.id)}`}
-            className="rounded-lg bg-slate-900 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-slate-800"
+    <PullToRefresh onRefresh={refreshFeed} disabled={refreshing}>
+      <section aria-labelledby="group-matches-heading" className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <h2
+            id="group-matches-heading"
+            className="text-sm font-semibold text-slate-900"
           >
-            New match
-          </Link>
+            Matches
+          </h2>
+          <div className="flex items-center gap-2">
+            <RefreshButton
+              onClick={() => void refreshFeed()}
+              loading={refreshing}
+            />
+            {canCreateInGroup(group) ? (
+              <Link
+                to={`/matches/new?group=${encodeURIComponent(group.id)}`}
+                className="rounded-lg bg-slate-900 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-slate-800"
+              >
+                New match
+              </Link>
+            ) : (
+              <p className="text-xs text-slate-500">
+                Only admins and the owner can create matches.
+              </p>
+            )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <SelectMenu
+            ariaLabel="Filter by sport"
+            value={filters.sport}
+            onChange={(value) =>
+              updateFilters({ sport: value as Filters['sport'] })
+            }
+            options={[
+              { value: '', label: 'All sports' },
+              { value: 'foosball', label: 'Foosball' },
+              { value: 'table_tennis', label: 'Table tennis' },
+            ]}
+          />
+          <SelectMenu
+            ariaLabel="Filter by format"
+            value={filters.format}
+            onChange={(value) =>
+              updateFilters({ format: value as Filters['format'] })
+            }
+            options={[
+              { value: '', label: 'All formats' },
+              { value: 'singles', label: 'Singles' },
+              { value: 'doubles', label: 'Doubles' },
+            ]}
+          />
+          <SelectMenu
+            ariaLabel="Filter by state"
+            value={filters.state}
+            onChange={(value) =>
+              updateFilters({ state: value as Filters['state'] })
+            }
+            options={[
+              { value: '', label: 'All states' },
+              { value: 'open', label: 'Open' },
+              { value: 'pending', label: 'Pending' },
+              { value: 'valid', label: 'Valid' },
+              { value: 'disputed', label: 'Disputed' },
+              { value: 'expired', label: 'Expired' },
+              { value: 'voided', label: 'Voided' },
+            ]}
+          />
+          <SelectMenu
+            ariaLabel="Filter by player"
+            value={filters.player}
+            onChange={(value) => updateFilters({ player: value })}
+            options={[
+              { value: '', label: 'All players' },
+              ...members.map((member) => ({
+                value: member.user_id,
+                label: member.name,
+              })),
+            ]}
+          />
+        </div>
+
+        {status === 'loading' ? (
+          <p role="status" className="text-sm text-slate-500">
+            Loading matches…
+          </p>
+        ) : status === 'error' ? (
+          <div className="space-y-2">
+            <p role="alert" className="text-sm text-red-600">
+              {error}
+            </p>
+            <button
+              type="button"
+              onClick={() => void load()}
+              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50"
+            >
+              Try again
+            </button>
+          </div>
         ) : (
-          <p className="text-xs text-slate-500">
-            Only admins and the owner can create matches.
-          </p>
+          <MatchList
+            matches={matches}
+            emptyMessage="No matches in this group yet."
+            quickJoin={{
+              viewerId: me?.id ?? null,
+              joiningMatchId,
+              quickJoinError,
+              onQuickJoin: (match) => void handleQuickJoin(match),
+            }}
+          />
         )}
-      </div>
 
-      <div className="grid grid-cols-2 gap-2">
-        <SelectMenu
-          ariaLabel="Filter by sport"
-          value={filters.sport}
-          onChange={(value) =>
-            updateFilters({ sport: value as Filters['sport'] })
-          }
-          options={[
-            { value: '', label: 'All sports' },
-            { value: 'foosball', label: 'Foosball' },
-            { value: 'table_tennis', label: 'Table tennis' },
-          ]}
-        />
-        <SelectMenu
-          ariaLabel="Filter by format"
-          value={filters.format}
-          onChange={(value) =>
-            updateFilters({ format: value as Filters['format'] })
-          }
-          options={[
-            { value: '', label: 'All formats' },
-            { value: 'singles', label: 'Singles' },
-            { value: 'doubles', label: 'Doubles' },
-          ]}
-        />
-        <SelectMenu
-          ariaLabel="Filter by state"
-          value={filters.state}
-          onChange={(value) =>
-            updateFilters({ state: value as Filters['state'] })
-          }
-          options={[
-            { value: '', label: 'All states' },
-            { value: 'open', label: 'Open' },
-            { value: 'pending', label: 'Pending' },
-            { value: 'valid', label: 'Valid' },
-            { value: 'disputed', label: 'Disputed' },
-            { value: 'expired', label: 'Expired' },
-            { value: 'voided', label: 'Voided' },
-          ]}
-        />
-        <SelectMenu
-          ariaLabel="Filter by player"
-          value={filters.player}
-          onChange={(value) => updateFilters({ player: value })}
-          options={[
-            { value: '', label: 'All players' },
-            ...members.map((member) => ({
-              value: member.user_id,
-              label: member.name,
-            })),
-          ]}
-        />
-      </div>
-
-      {status === 'loading' ? (
-        <p role="status" className="text-sm text-slate-500">
-          Loading matches…
-        </p>
-      ) : status === 'error' ? (
-        <div className="space-y-2">
+        {loadMoreError ? (
           <p role="alert" className="text-sm text-red-600">
-            {error}
+            {loadMoreError}
           </p>
+        ) : null}
+
+        {nextCursor ? (
           <button
             type="button"
-            onClick={() => void load()}
-            className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50"
+            disabled={loadingMore}
+            onClick={() => void loadMore()}
+            className="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50 disabled:opacity-50"
           >
-            Try again
+            {loadingMore ? 'Loading…' : 'Load more'}
           </button>
-        </div>
-      ) : (
-        <MatchList
-          matches={matches}
-          emptyMessage="No matches in this group yet."
-        />
-      )}
-
-      {loadMoreError ? (
-        <p role="alert" className="text-sm text-red-600">
-          {loadMoreError}
-        </p>
-      ) : null}
-
-      {nextCursor ? (
-        <button
-          type="button"
-          disabled={loadingMore}
-          onClick={() => void loadMore()}
-          className="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50 disabled:opacity-50"
-        >
-          {loadingMore ? 'Loading…' : 'Load more'}
-        </button>
-      ) : null}
-    </section>
+        ) : null}
+      </section>
+    </PullToRefresh>
   )
 }

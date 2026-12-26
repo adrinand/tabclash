@@ -9,11 +9,7 @@ import {
 import { completeSignIn, isAuthProvider } from '../api/auth'
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
-import {
-  clearRedirect,
-  consumeRedirectTarget,
-  peekRedirect,
-} from '../auth/redirect'
+import { clearRedirect, consumeRedirect, peekRedirect } from '../auth/redirect'
 
 function errorMessage(caught: unknown): string {
   if (caught instanceof ApiError) {
@@ -69,14 +65,9 @@ export function AuthCallback() {
         }
 
         await refresh()
-        const target = consumeRedirectTarget()
+        const target = consumeRedirect()
         if (target) {
-          navigate(target.path, {
-            replace: true,
-            state: target.autoJoinSide
-              ? { autoJoinSide: target.autoJoinSide }
-              : undefined,
-          })
+          navigate(target, { replace: true })
           return
         }
 

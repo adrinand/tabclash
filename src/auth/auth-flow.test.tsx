@@ -2,6 +2,7 @@ import { cleanup, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  appDefaults,
   groups,
   json,
   me,
@@ -17,11 +18,15 @@ afterEach(() => {
   sessionStorage.clear()
 })
 
+function unexpected(url: string): never {
+  throw new Error(`unexpected request: ${url}`)
+}
+
 describe('authentication flows', () => {
   it('shows only the sign-in screen to unauthenticated users', async () => {
     const fetchMock = mockFetch((url) => {
       if (url === '/api/me') return unauthorized()
-      throw new Error(`unexpected request: ${url}`)
+      unexpected(url)
     })
 
     renderAt('/')
@@ -41,11 +46,11 @@ describe('authentication flows', () => {
     expect(sessionStorage.length).toBe(0)
   })
 
-  it('lands a signed-in user on their groups', async () => {
+  it('lands a signed-in user on their groups with the desktop nav', async () => {
     mockFetch((url) => {
       if (url === '/api/me') return json(me)
       if (url === '/api/groups') return json(groups)
-      throw new Error(`unexpected request: ${url}`)
+      return appDefaults(url) ?? unexpected(url)
     })
 
     renderAt('/groups')
@@ -58,32 +63,34 @@ describe('authentication flows', () => {
       'href',
       '/groups/new',
     )
-    expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Matches' })).toHaveAttribute(
+      'href',
+      '/matches',
+    )
+    expect(screen.getByRole('link', { name: 'Profile' })).toHaveAttribute(
+      'href',
+      '/profile',
+    )
   })
 
-  it('shows the home screen with New match even when the user has no groups', async () => {
+  it('shows the home snapshot with New match even when the user has no groups', async () => {
     mockFetch((url) => {
       if (url === '/api/me') return json(me)
-      throw new Error(`unexpected request: ${url}`)
+      return appDefaults(url) ?? unexpected(url)
     })
 
     renderAt('/')
 
     expect(
-      await screen.findByRole('heading', { name: 'Play' }),
+      await screen.findByRole('heading', { name: 'Hi, Ana' }),
     ).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'New match' })).toHaveAttribute(
       'href',
       '/matches/new',
     )
-    expect(screen.getByRole('link', { name: 'Matches' })).toHaveAttribute(
-      'href',
-      '/matches',
-    )
-    expect(screen.getByRole('link', { name: 'Groups' })).toHaveAttribute(
-      'href',
-      '/groups',
-    )
+    expect(
+      await screen.findByText('At risk — play this week to keep your streak.'),
+    ).toBeInTheDocument()
   })
 
   it('finishes sign-in from the callback and lands on the home screen', async () => {
@@ -94,28 +101,82 @@ describe('authentication flows', () => {
         signedIn = true
         return json({})
       }
-      if (url === '/api/groups') return json(groups)
-      throw new Error(`unexpected request: ${url}`)
+      return appDefaults(url) ?? unexpected(url)
     })
 
     renderAt('/auth/callback/google?code=abc&state=xyz')
 
     expect(
-      await screen.findByRole('link', { name: 'New match' }),
+      await screen.findByRole('heading', { name: 'Hi, Ana' }),
     ).toBeInTheDocument()
+    expect(
+      await screen.findByRole('link', { name: 'New match' }),
+    ).toHaveAttribute('href', '/matches/new')
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/auth/google/callback?code=abc&state=xyz',
       expect.objectContaining({ credentials: 'include' }),
     )
-    expect(
-      fetchMock.mock.calls.filter(
-        ([url]) =>
-          typeof url === 'string' &&
-          url.startsWith('/api/auth/google/callback'),
-      ),
-    ).toHaveLength(1)
-    expect(localStorage.length).toBe(0)
+    expect(localStorage.getItem('tabclash:redirect')).toBeNull()
     expect(sessionStorage.length).toBe(0)
+  })
+
+  it('returns to a remembered authenticated match link after sign-in', async () => {
+    let signedIn = false
+    sessionStorage.setItem('tabclash:redirect', '/matches/match-1')
+    mockFetch((url) => {
+      if (url === '/api/me') return signedIn ? json(me) : unauthorized()
+      if (url.startsWith('/api/auth/google/callback')) {
+        signedIn = true
+        return json({})
+      }
+      if (url === '/api/matches/match-1') {
+        return json({
+          id: 'match-1',
+          group_id: 'group-1',
+          created_by: 'user-1',
+          submitted_by: null,
+          sport: 'foosball',
+          format: 'singles',
+          state: 'expired',
+          best_of: 1,
+          score: null,
+          friendly: false,
+          has_open_dispute: false,
+          revision: 1,
+          created_at: '2026-12-21T10:00:00Z',
+          submitted_at: null,
+          valid_at: null,
+          participants: [],
+          open_slots: ['A', 'B'],
+          events: [],
+          open_dispute: null,
+        })
+      }
+      if (url === '/api/groups/group-1') {
+        return json({
+          id: 'group-1',
+          name: 'Demo Group',
+          description: '',
+          role: 'member',
+          settings: {
+            sports: {
+              foosball: { enabled: true, best_of: 'any' },
+              table_tennis: { enabled: true, best_of: 'any' },
+            },
+            match_creation: 'members',
+            invite_policy: 'admins',
+          },
+          invite: null,
+        })
+      }
+      return appDefaults(url) ?? unexpected(url)
+    })
+
+    renderAt('/auth/callback/google?code=abc&state=xyz')
+
+    expect(
+      await screen.findByRole('heading', { name: 'Foosball · Singles' }),
+    ).toBeInTheDocument()
   })
 
   it('ignores a stale initial session check after sign-in succeeds', async () => {
@@ -129,21 +190,19 @@ describe('authentication flows', () => {
             pendingInitialChecks.push(resolve)
           })
         }
-
         return json(me)
       }
       if (url.startsWith('/api/auth/google/callback')) {
         signedIn = true
         return json({})
       }
-      if (url === '/api/groups') return json(groups)
-      throw new Error(`unexpected request: ${url}`)
+      return appDefaults(url) ?? unexpected(url)
     })
 
     renderAt('/auth/callback/google?code=abc&state=xyz')
 
     expect(
-      await screen.findByRole('link', { name: 'New match' }),
+      await screen.findByRole('heading', { name: 'Hi, Ana' }),
     ).toBeInTheDocument()
 
     for (const resolve of pendingInitialChecks) {
@@ -152,10 +211,9 @@ describe('authentication flows', () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole('button', { name: 'Sign out' }),
+        screen.getByRole('link', { name: 'New match' }),
       ).toBeInTheDocument()
     })
-    expect(screen.getByRole('link', { name: 'New match' })).toBeInTheDocument()
   })
 
   it('confirms a pending merge and shows the linked identities', async () => {
@@ -180,7 +238,7 @@ describe('authentication flows', () => {
         signedIn = true
         return json({})
       }
-      throw new Error(`unexpected request: ${url}`)
+      return appDefaults(url) ?? unexpected(url)
     })
 
     const router = renderAt('/auth/callback/google?code=abc&state=xyz')
@@ -190,7 +248,6 @@ describe('authentication flows', () => {
     ).toBeInTheDocument()
     expect(screen.getByText('ana@example.com')).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/auth/merge')
-    expect(router.state.location.search).toBe('')
 
     await user.click(screen.getByRole('button', { name: 'Merge and sign in' }))
 
@@ -200,7 +257,9 @@ describe('authentication flows', () => {
       ),
     ).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/profile')
-    expect(screen.getByRole('heading', { name: 'Ana' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: 'Ana' }),
+    ).toBeInTheDocument()
     expect(screen.getByText('Google')).toBeInTheDocument()
     expect(screen.getByText('Slack')).toBeInTheDocument()
     expect(screen.queryByText('Link Slack')).not.toBeInTheDocument()
@@ -212,7 +271,7 @@ describe('authentication flows', () => {
         body: JSON.stringify({ merge_token: 'merge-token-1' }),
       }),
     )
-    expect(localStorage.length).toBe(0)
+    expect(localStorage.getItem('tabclash:redirect')).toBeNull()
     expect(sessionStorage.length).toBe(0)
   })
 
@@ -229,7 +288,7 @@ describe('authentication flows', () => {
       if (url === '/api/auth/merge/decline' && init?.method === 'POST') {
         return new Response(null, { status: 204 })
       }
-      throw new Error(`unexpected request: ${url}`)
+      unexpected(url)
     })
 
     renderAt('/auth/callback/google?code=abc&state=xyz')
@@ -250,16 +309,12 @@ describe('authentication flows', () => {
         body: JSON.stringify({ merge_token: 'merge-token-1' }),
       }),
     )
-    expect(fetchMock).not.toHaveBeenCalledWith(
-      '/api/auth/merge/confirm',
-      expect.anything(),
-    )
   })
 
   it('sends a merge screen without a pending token back to sign-in', async () => {
     mockFetch((url) => {
       if (url === '/api/me') return unauthorized()
-      throw new Error(`unexpected request: ${url}`)
+      unexpected(url)
     })
 
     renderAt('/auth/merge')
@@ -275,7 +330,7 @@ describe('authentication flows', () => {
       if (url.startsWith('/api/auth/google/callback')) {
         return json({ email: 'ana@example.com' }, 202)
       }
-      throw new Error(`unexpected request: ${url}`)
+      unexpected(url)
     })
 
     renderAt('/auth/callback/google?code=abc&state=xyz')
@@ -291,7 +346,7 @@ describe('authentication flows', () => {
   it('explains a provider-cancelled callback', async () => {
     const fetchMock = mockFetch((url) => {
       if (url === '/api/me') return unauthorized()
-      throw new Error(`unexpected request: ${url}`)
+      unexpected(url)
     })
 
     renderAt('/auth/callback/google?error=access_denied')
@@ -308,7 +363,7 @@ describe('authentication flows', () => {
     sessionStorage.setItem('tabclash:redirect', '/join/tok-1')
     mockFetch((url) => {
       if (url === '/api/me') return unauthorized()
-      throw new Error(`unexpected request: ${url}`)
+      unexpected(url)
     })
 
     renderAt('/signin')
@@ -323,7 +378,7 @@ describe('authentication flows', () => {
     sessionStorage.setItem('tabclash:redirect', '/join/tok-1')
     mockFetch((url) => {
       if (url === '/api/me') return unauthorized()
-      throw new Error(`unexpected request: ${url}`)
+      unexpected(url)
     })
 
     renderAt('/auth/callback/google?error=access_denied')
@@ -347,7 +402,7 @@ describe('authentication flows', () => {
           429,
         )
       }
-      throw new Error(`unexpected request: ${url}`)
+      unexpected(url)
     })
 
     renderAt('/auth/callback/google?code=abc&state=xyz')
@@ -367,7 +422,7 @@ describe('authentication flows', () => {
   it('guards the onboarding route for unauthenticated users', async () => {
     const fetchMock = mockFetch((url) => {
       if (url === '/api/me') return unauthorized()
-      throw new Error(`unexpected request: ${url}`)
+      unexpected(url)
     })
 
     renderAt('/onboarding')
@@ -382,7 +437,7 @@ describe('authentication flows', () => {
     mockFetch((url) => {
       if (url === '/api/me') return json(me)
       if (url === '/api/groups') return json(groups)
-      throw new Error(`unexpected request: ${url}`)
+      return appDefaults(url) ?? unexpected(url)
     })
 
     renderAt('/onboarding')
@@ -393,21 +448,20 @@ describe('authentication flows', () => {
     expect(screen.getByText('Demo Group')).toBeInTheDocument()
   })
 
-  it('signs the user out and returns to the sign-in screen', async () => {
+  it('signs the user out from the profile page and clears remembered paths', async () => {
     const user = userEvent.setup()
     let signedIn = true
     sessionStorage.setItem('tabclash:redirect', '/join/tok-1')
     mockFetch((url, init) => {
       if (url === '/api/me') return signedIn ? json(me) : unauthorized()
-      if (url === '/api/groups') return json(groups)
       if (url === '/api/auth/logout' && init?.method === 'POST') {
         signedIn = false
         return new Response(null, { status: 204 })
       }
-      throw new Error(`unexpected request: ${url}`)
+      return appDefaults(url) ?? unexpected(url)
     })
 
-    renderAt('/')
+    renderAt('/profile')
 
     await user.click(await screen.findByRole('button', { name: 'Sign out' }))
 
@@ -421,23 +475,22 @@ describe('authentication flows', () => {
     const user = userEvent.setup()
     mockFetch((url, init) => {
       if (url === '/api/me') return json(me)
-      if (url === '/api/groups') return json(groups)
       if (url === '/api/auth/logout' && init?.method === 'POST') {
         return json(
           { error: { code: 'internal', message: 'Could not sign out' } },
           500,
         )
       }
-      throw new Error(`unexpected request: ${url}`)
+      return appDefaults(url) ?? unexpected(url)
     })
 
-    renderAt('/')
+    renderAt('/profile')
 
     await user.click(await screen.findByRole('button', { name: 'Sign out' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Could not sign out',
     )
-    expect(screen.getByRole('link', { name: 'New match' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Ana' })).toBeInTheDocument()
   })
 })

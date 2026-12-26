@@ -9,6 +9,7 @@ import {
 } from '../api/groups'
 import type { GroupDetail, GroupMember, GroupRole } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
+import { GroupSubNav } from '../components/GroupSubNav'
 
 const ROLE_LABELS: Record<GroupRole, string> = {
   owner: 'Owner',
@@ -169,6 +170,8 @@ export function GroupMembers() {
           Back to {group.name}
         </Link>
       </div>
+
+      <GroupSubNav groupID={group.id} role={group.role} />
 
       <header className="space-y-1">
         <h1 className="text-xl font-semibold tracking-tight">Members</h1>
