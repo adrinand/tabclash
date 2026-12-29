@@ -30,6 +30,7 @@ const NotificationsContext = createContext<NotificationsContextValue | null>(
 export function NotificationsProvider({ children }: { children: ReactNode }) {
   const { refresh: refreshAuth } = useAuth()
   const [notifications, setNotifications] = useState<AppNotification[]>([])
+  const [unreadCount, setUnreadCount] = useState(0)
   const [loaded, setLoaded] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -49,9 +50,10 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     setError(null)
 
     try {
-      const items = await listNotifications(100)
+      const result = await listNotifications(100)
       if (!mountedRef.current || seq !== requestSeq.current) return
-      setNotifications(items)
+      setNotifications(result.notifications)
+      setUnreadCount(result.unread_count)
       setLoaded(true)
     } catch (caught) {
       if (!mountedRef.current || seq !== requestSeq.current) return
@@ -77,9 +79,10 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     const seq = ++requestSeq.current
 
     listNotifications(100).then(
-      (items) => {
+      (result) => {
         if (!active || seq !== requestSeq.current) return
-        setNotifications(items)
+        setNotifications(result.notifications)
+        setUnreadCount(result.unread_count)
         setLoaded(true)
         setLoading(false)
       },
@@ -106,6 +109,9 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
 
   const markRead = useCallback(
     async (id: string) => {
+      const wasUnread = notifications.some(
+        (item) => item.id === id && item.read_at === null,
+      )
       try {
         await markNotificationRead(id)
       } catch (caught) {
@@ -122,13 +128,11 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
             : item,
         ),
       )
+      if (wasUnread) {
+        setUnreadCount((current) => Math.max(0, current - 1))
+      }
     },
-    [refreshAuth],
-  )
-
-  const unreadCount = useMemo(
-    () => notifications.filter((item) => item.read_at === null).length,
-    [notifications],
+    [notifications, refreshAuth],
   )
 
   const value = useMemo<NotificationsContextValue>(

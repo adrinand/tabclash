@@ -358,6 +358,12 @@ export interface AppNotification {
   type: string
   match_id: string | null
   data: Record<string, unknown>
+  link: string
   created_at: string
   read_at: string | null
+}
+
+export interface NotificationList {
+  notifications: AppNotification[]
+  unread_count: number
 }

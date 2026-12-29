@@ -84,7 +84,7 @@ export const defaultProfile = {
 /** Background endpoints the authenticated shell fetches on every page. */
 export function appDefaults(url: string): Response | null {
   if (url === '/api/notifications?limit=100') {
-    return json({ notifications: [] })
+    return json({ notifications: [], unread_count: 0 })
   }
   if (url === '/api/me/streak') {
     return json(defaultStreak)
