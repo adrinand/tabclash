@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getStreak, resetStreakRequest } from './engagement'
+import { getStreak, listNotifications, resetStreakRequest } from './engagement'
 
 function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -91,5 +91,54 @@ describe('getStreak', () => {
 
     first.resolve(jsonResponse({ current_streak: 3 }))
     await expect(firstSession).resolves.toMatchObject({ current_streak: 3 })
+  })
+})
+
+describe('listNotifications', () => {
+  it('returns notification links and the API unread count', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      jsonResponse({
+        notifications: [
+          {
+            id: 'n1',
+            type: 'result_submitted',
+            match_id: 'match-1',
+            data: { match_id: 'match-1' },
+            link: '/matches/match-1',
+            created_at: '2026-12-28T10:00:00Z',
+            read_at: null,
+          },
+        ],
+        unread_count: 7,
+      }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(listNotifications(100)).resolves.toMatchObject({
+      notifications: [{ id: 'n1', link: '/matches/match-1' }],
+      unread_count: 7,
+    })
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/notifications?limit=100',
+      expect.objectContaining({ credentials: 'include' }),
+    )
+  })
+
+  it('derives the unread count only when the API omits it', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>().mockResolvedValue(
+        jsonResponse({
+          notifications: [
+            { id: 'n1', read_at: null },
+            { id: 'n2', read_at: '2026-12-28T10:00:00Z' },
+          ],
+        }),
+      ),
+    )
+
+    await expect(listNotifications()).resolves.toMatchObject({
+      unread_count: 1,
+    })
   })
 })

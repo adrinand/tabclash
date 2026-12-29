@@ -25,39 +25,80 @@ function achievementLabel(code: unknown): string | null {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
+function notificationLink(notification: AppNotification): string | null {
+  if (notification.link) {
+    if (
+      notification.link.startsWith('/') &&
+      !notification.link.startsWith('//')
+    ) {
+      return notification.link
+    }
+  }
+  if (notification.type === 'achievement_unlocked') {
+    return '/profile#achievements'
+  }
+  const matchID =
+    notification.match_id ??
+    (typeof notification.data.match_id === 'string'
+      ? notification.data.match_id
+      : null)
+  return matchID ? `/matches/${encodeURIComponent(matchID)}` : null
+}
+
 function notificationCopy(notification: AppNotification): {
   title: string
   body: string
   to: string | null
 } {
-  if (notification.type === 'match_reminder') {
-    const matchID =
-      notification.match_id ??
-      (typeof notification.data.match_id === 'string'
-        ? notification.data.match_id
-        : null)
-    return {
-      title: 'Match reminder',
-      body: 'Your match is still waiting for players or a result.',
-      to: matchID ? `/matches/${encodeURIComponent(matchID)}` : null,
-    }
-  }
+  const to = notificationLink(notification)
 
-  if (notification.type === 'achievement_unlocked') {
-    const label = achievementLabel(notification.data.achievement_code)
-    return {
-      title: 'Achievement unlocked',
-      body: label
-        ? `You unlocked ${label}.`
-        : 'You unlocked a new achievement.',
-      to: '/profile#achievements',
+  switch (notification.type) {
+    case 'result_submitted':
+      return {
+        title: 'Result submitted',
+        body: 'Your opponent submitted a result. Confirm or dispute it.',
+        to,
+      }
+    case 'result_confirmed':
+      return {
+        title: 'Result confirmed',
+        body: 'The match result was confirmed.',
+        to,
+      }
+    case 'result_voided':
+      return {
+        title: 'Result voided',
+        body: 'The match result was voided.',
+        to,
+      }
+    case 'match_disputed':
+      return {
+        title: 'Result disputed',
+        body: 'The match result was disputed and needs review.',
+        to,
+      }
+    case 'match_reminder':
+      return {
+        title: 'Match reminder',
+        body: 'Your match is still waiting for players or a result.',
+        to,
+      }
+    case 'achievement_unlocked': {
+      const label = achievementLabel(notification.data.achievement_code)
+      return {
+        title: 'Achievement unlocked',
+        body: label
+          ? `You unlocked ${label}.`
+          : 'You unlocked a new achievement.',
+        to,
+      }
     }
-  }
-
-  return {
-    title: 'Notification',
-    body: 'You have a new notification.',
-    to: null,
+    default:
+      return {
+        title: 'Notification',
+        body: 'You have a new notification.',
+        to,
+      }
   }
 }
 

@@ -398,6 +398,7 @@ describe('notifications', () => {
         type: 'match_reminder',
         match_id: 'match-1',
         data: { match_id: 'match-1' },
+        link: '/matches/match-1',
         created_at: new Date().toISOString(),
         read_at: null,
       },
@@ -406,15 +407,17 @@ describe('notifications', () => {
         type: 'achievement_unlocked',
         match_id: null,
         data: { achievement_code: 'first_match' },
+        link: '/profile#achievements',
         created_at: new Date(Date.now() - 60_000).toISOString(),
         read_at: null,
       },
     ]
+    let unreadCount = 2
 
     mockFetch((url, init) => {
       if (url === '/api/me') return json(me)
       if (url === '/api/notifications?limit=100') {
-        return json({ notifications })
+        return json({ notifications, unread_count: unreadCount })
       }
       if (url.endsWith('/read') && init?.method === 'POST') {
         readRequests.push({ url, init })
@@ -424,6 +427,7 @@ describe('notifications', () => {
             ? { ...item, read_at: new Date().toISOString() }
             : item,
         )
+        unreadCount = Math.max(0, unreadCount - 1)
         return new Response(null, { status: 204 })
       }
       return appDefaults(url) ?? unexpected(url)
@@ -475,10 +479,12 @@ describe('notifications', () => {
               type: 'future_type',
               match_id: null,
               data: {},
+              link: '',
               created_at: new Date().toISOString(),
               read_at: new Date().toISOString(),
             },
           ],
+          unread_count: 0,
         })
       }
       return appDefaults(url) ?? unexpected(url)
@@ -490,5 +496,79 @@ describe('notifications', () => {
     expect(screen.getByText('You have a new notification.')).toBeInTheDocument()
     await userEvent.click(screen.getByText('Notification'))
     expect(router.state.location.pathname).toBe('/notifications')
+  })
+
+  it('uses the API unread count and renders match event links', async () => {
+    const notifications: AppNotification[] = [
+      {
+        id: 'submitted',
+        type: 'result_submitted',
+        match_id: 'match-cross-group',
+        data: { match_id: 'match-cross-group' },
+        link: '/matches/match-cross-group',
+        created_at: new Date().toISOString(),
+        read_at: null,
+      },
+      {
+        id: 'confirmed',
+        type: 'result_confirmed',
+        match_id: 'match-cross-group',
+        data: { match_id: 'match-cross-group' },
+        link: '/matches/match-cross-group',
+        created_at: new Date(Date.now() - 1_000).toISOString(),
+        read_at: null,
+      },
+      {
+        id: 'voided',
+        type: 'result_voided',
+        match_id: 'match-cross-group',
+        data: { match_id: 'match-cross-group' },
+        link: '/matches/match-cross-group',
+        created_at: new Date(Date.now() - 2_000).toISOString(),
+        read_at: null,
+      },
+      {
+        id: 'disputed',
+        type: 'match_disputed',
+        match_id: 'match-cross-group',
+        data: { match_id: 'match-cross-group' },
+        link: '/matches/match-cross-group',
+        created_at: new Date(Date.now() - 3_000).toISOString(),
+        read_at: null,
+      },
+    ]
+
+    mockFetch((url, init) => {
+      if (url === '/api/me') return json(me)
+      if (url === '/api/notifications?limit=100') {
+        return json({ notifications, unread_count: 12 })
+      }
+      if (url.endsWith('/read') && init?.method === 'POST') {
+        return new Response(null, { status: 204 })
+      }
+      if (url === '/api/matches/match-cross-group') {
+        return json({ error: { code: 'not_found', message: 'Not found' } }, 404)
+      }
+      return appDefaults(url) ?? unexpected(url)
+    })
+
+    const router = renderAt('/notifications')
+
+    expect(await screen.findByText('Result submitted')).toBeInTheDocument()
+    expect(screen.getByText('Result confirmed')).toBeInTheDocument()
+    expect(screen.getByText('Result voided')).toBeInTheDocument()
+    expect(screen.getByText('Result disputed')).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: /Notifications/ }),
+    ).toHaveTextContent('12')
+
+    await userEvent.click(screen.getByText('Result submitted'))
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/matches/match-cross-group')
+    })
+    expect(
+      screen.getByRole('link', { name: /Notifications/ }),
+    ).toHaveTextContent('11')
   })
 })

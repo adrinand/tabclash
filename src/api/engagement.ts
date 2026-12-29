@@ -1,7 +1,7 @@
 import { apiRequest } from './client'
 import type {
   AchievementsResponse,
-  AppNotification,
+  NotificationList,
   Profile,
   Recap,
   Streak,
@@ -50,12 +50,18 @@ export async function getProfile(userID: string): Promise<Profile> {
 
 export async function listNotifications(
   limit = 100,
-): Promise<AppNotification[]> {
+): Promise<NotificationList> {
   const data = (await apiRequest(
     `/api/notifications?limit=${encodeURIComponent(String(limit))}`,
-  )) as { notifications?: AppNotification[] }
+  )) as Partial<NotificationList>
 
-  return data.notifications ?? []
+  const notifications = data.notifications ?? []
+  return {
+    notifications,
+    unread_count:
+      data.unread_count ??
+      notifications.filter((item) => item.read_at === null).length,
+  }
 }
 
 export async function markNotificationRead(id: string): Promise<void> {
