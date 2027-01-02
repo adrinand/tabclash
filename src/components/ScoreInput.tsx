@@ -25,24 +25,35 @@ interface ScoreStepperProps {
 }
 
 function ScoreStepper({ side, value, onChange, disabled }: ScoreStepperProps) {
+  const isA = side === 'A'
   return (
-    <div className="flex flex-col items-center gap-2 rounded-lg bg-slate-50 px-3 py-3">
-      <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
+    <div
+      className={`flex flex-col items-center gap-2 rounded-2xl border-[1.5px] px-3 py-3 ${
+        isA
+          ? 'border-brand-border bg-brand-soft/60'
+          : 'border-foos-border bg-foos-soft/60'
+      }`}
+    >
+      <span
+        className={`text-[11px] font-extrabold tracking-wide uppercase ${
+          isA ? 'text-brand-ink' : 'text-foos-ink'
+        }`}
+      >
         Team {side}
       </span>
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2.5">
         <button
           type="button"
           aria-label={`Decrease Team ${side} score`}
           disabled={disabled || value <= 0}
           onClick={() => onChange(Math.max(0, value - 1))}
-          className="h-9 w-9 rounded-full border border-slate-300 bg-white text-lg font-medium text-slate-900 transition-colors enabled:hover:bg-slate-100 disabled:opacity-40"
+          className="h-10 w-10 rounded-full border-[1.5px] border-line-strong bg-white text-xl font-extrabold text-ink shadow-[0_2px_0_#EAE2D3] transition enabled:hover:bg-sand enabled:active:translate-y-0.5 enabled:active:shadow-none disabled:opacity-40"
         >
           −
         </button>
         <output
           aria-label={`Team ${side} score`}
-          className="min-w-8 text-center text-2xl font-semibold tabular-nums text-slate-900"
+          className="min-w-10 text-center font-display text-[32px] leading-none font-bold tabular-nums text-ink"
         >
           {value}
         </output>
@@ -51,7 +62,7 @@ function ScoreStepper({ side, value, onChange, disabled }: ScoreStepperProps) {
           aria-label={`Increase Team ${side} score`}
           disabled={disabled}
           onClick={() => onChange(value + 1)}
-          className="h-9 w-9 rounded-full border border-slate-300 bg-white text-lg font-medium text-slate-900 transition-colors enabled:hover:bg-slate-100 disabled:opacity-40"
+          className="h-10 w-10 rounded-full border-[1.5px] border-line-strong bg-white text-xl font-extrabold text-ink shadow-[0_2px_0_#EAE2D3] transition enabled:hover:bg-sand enabled:active:translate-y-0.5 enabled:active:shadow-none disabled:opacity-40"
         >
           +
         </button>
@@ -161,9 +172,9 @@ export function ScoreInput({
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700">
+      <div className="flex items-center justify-between rounded-xl border-[1.5px] border-line bg-sand px-3 py-2 text-xs font-extrabold text-muted">
         <span>Series</span>
-        <span className="font-semibold tabular-nums text-slate-900">
+        <span className="font-bold tabular-nums text-ink">
           {wins[0] ?? 0}–{wins[1] ?? 0}
         </span>
       </div>
@@ -173,7 +184,7 @@ export function ScoreInput({
           {games.map((game, index) => (
             <li
               key={index}
-              className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-700"
+              className="flex items-center justify-between rounded-xl border border-line bg-white px-3 py-1.5 text-sm font-bold text-ink"
             >
               <span>Game {index + 1}</span>
               <span className="tabular-nums">
@@ -186,21 +197,21 @@ export function ScoreInput({
 
       {seriesComplete ? (
         <>
-          <p className="text-sm font-medium text-emerald-800">
+          <p className="rounded-xl bg-win-soft px-3 py-2 text-sm font-extrabold text-win-ink">
             Series complete: {wins[0]}–{wins[1]}.
           </p>
           <button
             type="button"
             disabled={disabled}
             onClick={() => undoLastGame()}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50 disabled:opacity-50"
+            className="rounded-xl border-[1.5px] border-line-strong bg-white px-3 py-2 text-sm font-extrabold text-ink shadow-[0_2px_0_#EAE2D3] transition enabled:hover:bg-sand disabled:opacity-50"
           >
             Undo last game
           </button>
         </>
       ) : (
         <>
-          <p className="text-xs font-medium text-slate-600">
+          <p className="text-xs font-bold text-muted">
             Game {games.length + 1}
           </p>
           <div className="grid grid-cols-2 gap-3">
@@ -226,7 +237,7 @@ export function ScoreInput({
               type="button"
               disabled={!currentValid || disabled}
               onClick={() => recordGame()}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50 disabled:opacity-50"
+              className="rounded-xl border-[1.5px] border-line-strong bg-white px-3 py-2 text-sm font-extrabold text-ink shadow-[0_2px_0_#EAE2D3] transition enabled:hover:bg-sand disabled:opacity-50"
             >
               Record game {games.length + 1}
             </button>
@@ -235,7 +246,7 @@ export function ScoreInput({
                 type="button"
                 disabled={disabled}
                 onClick={() => undoLastGame()}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50 disabled:opacity-50"
+                className="rounded-xl border-[1.5px] border-line-strong bg-white px-3 py-2 text-sm font-extrabold text-ink shadow-[0_2px_0_#EAE2D3] transition enabled:hover:bg-sand disabled:opacity-50"
               >
                 Undo last game
               </button>

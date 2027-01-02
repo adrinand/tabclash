@@ -6,8 +6,10 @@ import {
 } from './notifications/NotificationsContext'
 import { WeeklyRecapProvider } from './notifications/WeeklyRecapContext'
 import { RecapSheet } from './components/RecapSheet'
+import { BrandLockup } from './components/Brand'
+import { useAuth } from './auth/AuthContext'
 
-type NavIconName = 'home' | 'groups' | 'matches' | 'notifications' | 'profile'
+type NavIconName = 'home' | 'groups' | 'matches' | 'notifications'
 
 function NavIcon({ name }: { name: NavIconName }) {
   const common = {
@@ -41,11 +43,8 @@ function NavIcon({ name }: { name: NavIconName }) {
       )
     case 'matches':
       return (
-        <svg {...common}>
-          <circle cx="8" cy="15" r="3" />
-          <path d="m10.5 12.5 8-8 2 2-8 8" />
-          <path d="m14 9 2 2" />
-          <circle cx="17" cy="16" r="2" />
+        <svg {...common} fill="currentColor" stroke="none">
+          <path d="M13.2 2.2 3.8 13.8c-.3.4 0 .9.5.9H11l-1 7.2c-.1.6.7.9 1 .4l9.4-11.6c.3-.4 0-.9-.5-.9H13l1-7.2c.1-.6-.7-.9-1-.4Z" />
         </svg>
       )
     case 'notifications':
@@ -55,20 +54,13 @@ function NavIcon({ name }: { name: NavIconName }) {
           <path d="M10 21h4" />
         </svg>
       )
-    case 'profile':
-      return (
-        <svg {...common}>
-          <circle cx="12" cy="8" r="4" />
-          <path d="M4 21a8 8 0 0 1 16 0" />
-        </svg>
-      )
   }
 }
 
 function UnreadBadge({ count }: { count: number }) {
   if (count <= 0) return null
   return (
-    <span className="ml-1 inline-flex min-w-4 items-center justify-center rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
+    <span className="ml-1 inline-flex min-w-4 items-center justify-center rounded-full bg-coral px-1.5 py-0.5 text-[10px] font-black leading-none text-white">
       {count > 99 ? '99+' : count}
     </span>
   )
@@ -90,33 +82,31 @@ const navItems: Array<{
     icon: 'notifications',
     notifications: true,
   },
-  { to: '/profile', label: 'Profile', icon: 'profile' },
 ]
 
 function DesktopNav() {
   const { unreadCount } = useNotifications()
   return (
-    <nav aria-label="Primary" className="flex items-center gap-4">
-      {[navItems[2], navItems[1], navItems[3], navItems[4]].map(
-        (item) =>
-          item && (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              className={({ isActive }) =>
-                `inline-flex items-center text-sm transition-colors ${
-                  isActive
-                    ? 'font-medium text-slate-900'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`
-              }
-            >
-              {item.label}
-              {item.notifications ? <UnreadBadge count={unreadCount} /> : null}
-            </NavLink>
-          ),
-      )}
+    <nav aria-label="Primary" className="flex items-center gap-1">
+      {navItems
+        .filter((item) => item.to !== '/')
+        .map((item) => (
+          <NavLink
+            key={item.to}
+            to={item.to}
+            end={item.end}
+            className={({ isActive }) =>
+              `inline-flex items-center rounded-xl px-3.5 py-2 text-sm font-extrabold transition-colors ${
+                isActive
+                  ? 'bg-brand-soft text-brand-ink'
+                  : 'text-muted hover:bg-sand hover:text-ink'
+              }`
+            }
+          >
+            {item.label}
+            {item.notifications ? <UnreadBadge count={unreadCount} /> : null}
+          </NavLink>
+        ))}
     </nav>
   )
 }
@@ -126,7 +116,7 @@ function BottomNav() {
   return (
     <nav
       aria-label="Mobile primary"
-      className="fixed left-1/2 z-30 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center justify-around rounded-2xl border border-slate-200 bg-white/95 px-2 py-2 shadow-lg backdrop-blur"
+      className="fixed left-1/2 z-30 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center justify-around gap-1 rounded-[22px] border-[1.5px] border-line bg-white/95 p-1.5 shadow-[0_4px_0_rgba(30,27,75,0.06)] backdrop-blur"
       style={{ bottom: 'max(1rem, env(safe-area-inset-bottom))' }}
     >
       {navItems.map((item) => (
@@ -135,25 +125,57 @@ function BottomNav() {
           to={item.to}
           end={item.end}
           className={({ isActive }) =>
-            `relative flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] transition-colors ${
+            `relative flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl px-1 py-2 text-[10px] font-extrabold transition-colors ${
               isActive
-                ? 'bg-slate-900 font-medium text-white'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                ? 'bg-brand text-white'
+                : 'text-muted hover:bg-sand hover:text-ink'
             }`
           }
         >
           <span className="relative">
             <NavIcon name={item.icon} />
             {item.notifications && unreadCount > 0 ? (
-              <span className="absolute -right-2.5 -top-1.5 inline-flex min-w-4 items-center justify-center rounded-full bg-red-600 px-1 py-0.5 text-[9px] font-semibold leading-none text-white">
+              <span className="absolute -top-1.5 -right-2.5 inline-flex min-w-4 items-center justify-center rounded-full bg-coral px-1 py-0.5 text-[9px] font-black leading-none text-white">
                 {unreadCount > 99 ? '99+' : unreadCount}
               </span>
             ) : null}
           </span>
-          <span className="max-w-full truncate">{item.label}</span>
+          <span
+            className={`whitespace-nowrap ${
+              item.notifications ? 'text-[9px]' : ''
+            }`}
+          >
+            {item.label}
+          </span>
         </NavLink>
       ))}
     </nav>
+  )
+}
+
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return '?'
+  const first = parts[0]?.charAt(0) ?? ''
+  const last = parts.length > 1 ? (parts.at(-1)?.charAt(0) ?? '') : ''
+  return `${first}${last}`.toUpperCase()
+}
+
+function ProfileAvatar() {
+  const { me } = useAuth()
+  return (
+    <Link
+      to="/profile"
+      aria-label="Profile"
+      title="Profile"
+      className="inline-flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-brand bg-brand-soft text-xs font-black text-brand-ink transition hover:border-brand-dark"
+    >
+      {me?.avatar ? (
+        <img src={me.avatar} alt="" className="h-full w-full object-cover" />
+      ) : (
+        initials(me?.name ?? '')
+      )}
+    </Link>
   )
 }
 
@@ -183,13 +205,20 @@ function AppShell({ children }: { children: ReactNode }) {
   const isDesktop = useIsDesktopLayout()
 
   return (
-    <div className="min-h-dvh bg-slate-50">
-      <header className="border-b border-slate-200 bg-white">
+    <div className="min-h-dvh bg-chalk text-ink">
+      <header className="border-b-[1.5px] border-line bg-chalk">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3">
-          <Link to="/" className="text-lg font-semibold tracking-tight">
-            Tabclash
+          <Link
+            to="/"
+            aria-label="Tabclash home"
+            className="rounded-xl transition-opacity hover:opacity-85"
+          >
+            <BrandLockup size={32} />
           </Link>
-          {isDesktop ? <DesktopNav /> : null}
+          <div className="flex items-center gap-2">
+            {isDesktop ? <DesktopNav /> : null}
+            <ProfileAvatar />
+          </div>
         </div>
       </header>
       <div className="pb-24 lg:pb-0">{children}</div>
@@ -199,13 +228,11 @@ function AppShell({ children }: { children: ReactNode }) {
   )
 }
 
-export function AppLayout() {
+export function AppLayout({ children }: { children?: ReactNode }) {
   return (
     <NotificationsProvider>
       <WeeklyRecapProvider>
-        <AppShell>
-          <Outlet />
-        </AppShell>
+        <AppShell>{children ?? <Outlet />}</AppShell>
       </WeeklyRecapProvider>
     </NotificationsProvider>
   )

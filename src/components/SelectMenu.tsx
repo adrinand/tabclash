@@ -22,7 +22,7 @@ function ChevronIcon({ open }: { open: boolean }) {
       viewBox="0 0 20 20"
       fill="none"
       aria-hidden="true"
-      className={`h-4 w-4 shrink-0 text-slate-500 transition-transform ${
+      className={`h-4 w-4 shrink-0 text-muted transition-transform ${
         open ? 'rotate-180' : ''
       }`}
     >
@@ -43,7 +43,7 @@ function CheckIcon() {
       viewBox="0 0 20 20"
       fill="none"
       aria-hidden="true"
-      className="h-4 w-4 shrink-0 text-slate-900"
+      className="h-4 w-4 shrink-0 text-ink"
     >
       <path
         d="m4.5 10.5 3.5 3.5 7.5-8"
@@ -193,9 +193,9 @@ export function SelectMenu({
         disabled={disabled}
         onClick={() => (open ? closeMenu() : openMenu())}
         onKeyDown={handleKeyDown}
-        className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-left text-sm text-slate-900 transition-colors hover:border-slate-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500"
+        className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border-[1.5px] border-line-strong bg-white px-3 py-2 text-left text-sm font-bold text-ink transition hover:border-line-strong focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/20 disabled:cursor-not-allowed disabled:bg-sand disabled:text-muted"
       >
-        <span className={`truncate ${selectedOption ? '' : 'text-slate-500'}`}>
+        <span className={`truncate ${selectedOption ? '' : 'text-muted'}`}>
           {selectedOption?.label ?? placeholder}
         </span>
         <ChevronIcon open={open} />
@@ -206,7 +206,7 @@ export function SelectMenu({
           id={listboxId}
           role="listbox"
           aria-labelledby={triggerId}
-          className={`absolute left-0 z-30 max-h-64 w-max min-w-full max-w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl ring-1 ring-slate-900/5 ${
+          className={`absolute left-0 z-30 max-h-64 w-full min-w-full overflow-y-auto rounded-2xl border-[1.5px] border-line bg-white p-1.5 shadow-[0_6px_20px_rgba(30,27,75,0.12)] ring-1 ring-ink/5 ${
             placement === 'top' ? 'bottom-full mb-2' : 'top-full mt-2'
           }`}
         >
@@ -225,9 +225,9 @@ export function SelectMenu({
                 onClick={() => selectOption(option)}
                 className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm transition-colors ${
                   selected || active
-                    ? 'bg-slate-100 text-slate-900'
-                    : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
-                } ${selected ? 'font-medium' : ''}`}
+                    ? 'bg-brand-soft text-brand-ink'
+                    : 'text-ink hover:bg-sand hover:text-ink'
+                } ${selected ? 'font-bold' : ''}`}
               >
                 <span className="truncate">{option.label}</span>
                 {selected ? <CheckIcon /> : null}

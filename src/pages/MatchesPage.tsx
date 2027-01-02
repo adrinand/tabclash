@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { ApiError } from '../api/client'
+import { listGroups } from '../api/groups'
 import { listMyMatches } from '../api/matches'
 import type { Match } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { MatchList } from '../components/MatchList'
 import { PullToRefresh } from '../components/PullToRefresh'
 import { RefreshButton } from '../components/RefreshButton'
+import { Icon } from '../components/icons'
 
 type State =
   | { status: 'loading' }
@@ -14,11 +16,12 @@ type State =
   | { status: 'error'; message: string }
 
 export function MatchesPage() {
-  const { refresh } = useAuth()
+  const { me, refresh } = useAuth()
   const [state, setState] = useState<State>({ status: 'loading' })
   const [loadingMore, setLoadingMore] = useState(false)
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
+  const [groupNames, setGroupNames] = useState<Record<string, string>>({})
 
   const refreshList = useCallback(async () => {
     setRefreshing(true)
@@ -83,6 +86,26 @@ export function MatchesPage() {
     }
   }, [refresh])
 
+  useEffect(() => {
+    let active = true
+
+    listGroups().then(
+      (groups) => {
+        if (!active) return
+        setGroupNames(
+          Object.fromEntries(groups.map((group) => [group.id, group.name])),
+        )
+      },
+      () => {
+        // Group names are a nice-to-have on the card; the list still works.
+      },
+    )
+
+    return () => {
+      active = false
+    }
+  }, [])
+
   async function loadMore() {
     if (state.status !== 'loaded' || !state.nextCursor) {
       return
@@ -122,12 +145,12 @@ export function MatchesPage() {
     <main className="mx-auto max-w-md px-4 py-6">
       <PullToRefresh onRefresh={refreshList} disabled={refreshing}>
         {state.status === 'loading' ? (
-          <p role="status" className="text-sm text-slate-500">
+          <p role="status" className="text-sm font-bold text-muted">
             Loading your matches…
           </p>
         ) : state.status === 'error' ? (
           <div className="flex flex-col items-start gap-3">
-            <p role="alert" className="text-sm text-red-600">
+            <p role="alert" className="text-sm font-bold text-lose-ink">
               {state.message}
             </p>
             <button
@@ -136,7 +159,7 @@ export function MatchesPage() {
                 setState({ status: 'loading' })
                 void refreshList()
               }}
-              className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors enabled:hover:bg-slate-800 disabled:opacity-50"
+              className="rounded-xl bg-brand px-4 py-2 text-sm font-extrabold text-white shadow-[0_3px_0_#3730A3] transition enabled:hover:bg-brand-dark disabled:opacity-50"
             >
               Try again
             </button>
@@ -144,18 +167,24 @@ export function MatchesPage() {
         ) : (
           <div className="space-y-5">
             <div className="flex items-center justify-between gap-3">
-              <h1 className="text-xl font-semibold tracking-tight">
-                Your matches
-              </h1>
-              <div className="flex items-center gap-2">
+              <div className="min-w-0">
+                <h1 className="font-display text-[26px] leading-tight font-bold tracking-tight text-ink">
+                  Your matches
+                </h1>
+                <p className="text-xs font-semibold text-muted">
+                  Every score you&apos;ve played, all in one place.
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
                 <RefreshButton
                   onClick={() => void refreshList()}
                   loading={refreshing}
                 />
                 <Link
                   to="/matches/new"
-                  className="rounded-lg bg-slate-900 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-slate-800"
+                  className="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl bg-brand px-3 text-xs font-extrabold whitespace-nowrap text-white shadow-[0_2px_0_#3730A3] transition hover:bg-brand-dark active:translate-y-0.5 active:shadow-none"
                 >
+                  <Icon name="plus" size={14} />
                   New match
                 </Link>
               </div>
@@ -163,11 +192,14 @@ export function MatchesPage() {
 
             <MatchList
               matches={state.matches}
+              viewerId={me?.id ?? null}
+              personal
+              groupNames={groupNames}
               emptyMessage="No matches yet. Create one to get started."
             />
 
             {loadMoreError ? (
-              <p role="alert" className="text-sm text-red-600">
+              <p role="alert" className="text-sm font-bold text-lose-ink">
                 {loadMoreError}
               </p>
             ) : null}
@@ -177,7 +209,7 @@ export function MatchesPage() {
                 type="button"
                 disabled={loadingMore}
                 onClick={() => void loadMore()}
-                className="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50 disabled:opacity-50"
+                className="w-full rounded-xl border-[1.5px] border-line-strong bg-white px-4 py-2 text-sm font-extrabold text-ink transition enabled:hover:bg-sand disabled:opacity-50"
               >
                 {loadingMore ? 'Loading…' : 'Load more'}
               </button>

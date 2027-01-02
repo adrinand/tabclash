@@ -7,6 +7,7 @@ import type { GroupDetail, MatchFormat, Sport } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { SelectMenu } from '../components/SelectMenu'
 import { FORMAT_LABELS, SPORT_LABELS } from '../components/MatchList'
+import { Icon, SportIcon } from '../components/icons'
 
 const SPORTS: Sport[] = ['foosball', 'table_tennis']
 
@@ -157,53 +158,57 @@ export function CreateMatch() {
   }
 
   return (
-    <main className="mx-auto max-w-md space-y-6 px-4 py-6">
-      <div>
-        <Link
-          to="/"
-          className="text-sm text-slate-600 underline transition-colors hover:text-slate-900"
-        >
-          Back to home
-        </Link>
-      </div>
+    <main className="mx-auto max-w-md space-y-4 px-4 py-6">
+      <Link
+        to="/"
+        className="inline-flex items-center gap-1 text-xs font-extrabold text-brand-ink"
+      >
+        <Icon name="arrowLeft" size={13} />
+        Back to home
+      </Link>
 
       <header className="space-y-1">
-        <h1 className="text-xl font-semibold tracking-tight">New match</h1>
-        <p className="text-sm text-slate-600">
-          You start on Team A. Share the match link to fill the remaining open
-          slots.
+        <h1 className="font-display text-[26px] leading-tight font-bold tracking-tight text-ink">
+          New match
+        </h1>
+        <p className="text-sm font-semibold text-muted">
+          Set the table — you&apos;ll start on{' '}
+          <b className="text-brand-ink">Team A</b>.
         </p>
       </header>
 
       {groupsError ? (
-        <p role="alert" className="text-sm text-red-600">
+        <p
+          role="alert"
+          className="rounded-xl border border-lose-border bg-lose-pale px-3 py-2 text-sm font-bold text-lose-ink"
+        >
           {groupsError}
         </p>
       ) : null}
 
       {groups === null && !groupsError ? (
-        <p role="status" className="text-sm text-slate-500">
+        <p role="status" className="text-sm font-semibold text-muted">
           Loading your groups…
         </p>
       ) : null}
 
       {groups !== null && groups.length === 0 && !groupsError ? (
-        <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
-          <p className="text-sm text-slate-600">
+        <section className="space-y-3 rounded-[22px] border-[1.5px] border-line bg-white p-4 shadow-[0_2px_0_rgba(30,27,75,0.03)]">
+          <p className="text-sm font-semibold text-muted">
             You can&apos;t create a match in any of your groups right now. You
             need to be a group member when a group allows match creation, or an
             owner/admin when only admins can create matches.
           </p>
-          <div className="flex flex-wrap gap-3 text-sm">
+          <div className="flex flex-wrap gap-2.5 text-sm">
             <Link
               to="/groups"
-              className="rounded-lg border border-slate-300 px-3 py-2 font-medium text-slate-900 transition-colors hover:bg-slate-50"
+              className="inline-flex h-9 items-center rounded-xl border-[1.5px] border-line-strong bg-white px-3 font-extrabold text-ink shadow-[0_2px_0_#EAE2D3] transition hover:bg-sand"
             >
               Your groups
             </Link>
             <Link
               to="/groups/new"
-              className="rounded-lg bg-slate-900 px-3 py-2 font-medium text-white transition-colors hover:bg-slate-800"
+              className="inline-flex h-9 items-center rounded-xl bg-brand px-3 font-extrabold text-white shadow-[0_2px_0_#3730A3] transition hover:bg-brand-dark"
             >
               Create group
             </Link>
@@ -212,9 +217,12 @@ export function CreateMatch() {
       ) : null}
 
       {groups !== null && groups.length > 0 ? (
-        <form onSubmit={handleSubmit} className="space-y-5">
+        <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1">
-            <label htmlFor="match-target" className="text-sm text-slate-700">
+            <label
+              htmlFor="match-target"
+              className="text-xs font-extrabold text-ink"
+            >
               Group
             </label>
             <SelectMenu
@@ -227,18 +235,18 @@ export function CreateMatch() {
                 label: group.name,
               }))}
             />
-            <p className="text-xs text-slate-500">
-              Group matches count for that group&apos;s leaderboard and are open
-              to its members.
+            <p className="text-[11px] font-bold text-muted">
+              Counts for this group&apos;s leaderboard · open to its members
             </p>
           </div>
 
-          <fieldset className="space-y-2">
-            <legend className="text-sm text-slate-700">Sport</legend>
+          <fieldset className="space-y-1.5">
+            <legend className="text-xs font-extrabold text-ink">Sport</legend>
             <div className="grid grid-cols-2 gap-2">
               {SPORTS.map((option) => {
                 const enabled = availableSports.includes(option)
                 const selected = sport === option
+                const foos = option === 'foosball'
                 return (
                   <button
                     key={option}
@@ -246,12 +254,15 @@ export function CreateMatch() {
                     disabled={!enabled || creating}
                     aria-pressed={selected}
                     onClick={() => selectSport(option)}
-                    className={`rounded-lg border px-3 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                    className={`flex items-center justify-center gap-1.5 rounded-[15px] border-2 px-3 py-2.5 text-[13.5px] font-extrabold transition disabled:cursor-not-allowed disabled:opacity-40 ${
                       selected
-                        ? 'border-slate-900 bg-slate-900 text-white'
-                        : 'border-slate-300 bg-white text-slate-900 enabled:hover:bg-slate-50'
+                        ? foos
+                          ? 'border-foos-strong bg-foos-soft text-foos-ink'
+                          : 'border-tt bg-tt-soft text-tt-ink'
+                        : 'border-line-strong bg-white text-muted enabled:hover:bg-sand'
                     }`}
                   >
+                    <SportIcon sport={option} size={19} />
                     {SPORT_LABELS[option]}
                   </button>
                 )
@@ -259,8 +270,8 @@ export function CreateMatch() {
             </div>
           </fieldset>
 
-          <fieldset className="space-y-2">
-            <legend className="text-sm text-slate-700">Format</legend>
+          <fieldset className="space-y-1.5">
+            <legend className="text-xs font-extrabold text-ink">Format</legend>
             <div className="grid grid-cols-2 gap-2">
               {(['singles', 'doubles'] as MatchFormat[]).map((option) => {
                 const selected = format === option
@@ -271,12 +282,16 @@ export function CreateMatch() {
                     disabled={creating}
                     aria-pressed={selected}
                     onClick={() => setFormat(option)}
-                    className={`rounded-lg border px-3 py-2 text-sm font-medium transition-colors disabled:opacity-40 ${
+                    className={`flex items-center justify-center gap-1.5 rounded-[15px] border-2 px-3 py-2.5 text-[13.5px] font-extrabold transition disabled:opacity-40 ${
                       selected
-                        ? 'border-slate-900 bg-slate-900 text-white'
-                        : 'border-slate-300 bg-white text-slate-900 enabled:hover:bg-slate-50'
+                        ? 'border-brand bg-brand-soft text-brand-ink'
+                        : 'border-line-strong bg-white text-ink enabled:hover:bg-sand'
                     }`}
                   >
+                    <Icon
+                      name={option === 'singles' ? 'user' : 'users'}
+                      size={17}
+                    />
                     {FORMAT_LABELS[option]}
                   </button>
                 )
@@ -285,11 +300,14 @@ export function CreateMatch() {
           </fieldset>
 
           <div className="space-y-1">
-            <label htmlFor="match-best-of" className="text-sm text-slate-700">
+            <label
+              htmlFor="match-best-of"
+              className="text-xs font-extrabold text-ink"
+            >
               Best of
             </label>
             {fixedBestOf !== null ? (
-              <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+              <p className="rounded-xl border border-line bg-neutral-soft px-3 py-2 text-sm font-bold text-ink">
                 Best of {fixedBestOf} (fixed by the group)
               </p>
             ) : (
@@ -306,13 +324,18 @@ export function CreateMatch() {
             )}
           </div>
 
-          <label className="flex items-start justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3 py-3">
-            <span className="space-y-0.5">
-              <span className="block text-sm font-medium text-slate-900">
-                Friendly match
+          <label className="flex items-center justify-between gap-3 rounded-2xl border-[1.5px] border-violet-border bg-violet-soft px-3.5 py-3">
+            <span className="flex items-start gap-2.5">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[11px] bg-white text-violet-brand">
+                <Icon name="heart" size={17} />
               </span>
-              <span className="block text-xs text-slate-500">
-                Counts for XP, streaks and achievements, but not group ratings.
+              <span className="space-y-0.5">
+                <span className="block text-[13px] font-extrabold text-ink">
+                  Friendly match
+                </span>
+                <span className="block text-[11px] font-bold text-violet-ink">
+                  Counts for XP &amp; streaks, not ratings
+                </span>
               </span>
             </span>
             <input
@@ -322,12 +345,15 @@ export function CreateMatch() {
               checked={friendly}
               disabled={creating}
               onChange={(event) => setFriendly(event.target.checked)}
-              className="mt-1 h-5 w-9 shrink-0 accent-slate-900"
+              className="mt-0.5 h-5 w-9 shrink-0 accent-violet-brand"
             />
           </label>
 
           {submitError ? (
-            <p role="alert" className="text-sm text-red-600">
+            <p
+              role="alert"
+              className="rounded-xl border border-lose-border bg-lose-pale px-3 py-2 text-sm font-bold text-lose-ink"
+            >
               {submitError}
             </p>
           ) : null}
@@ -335,8 +361,9 @@ export function CreateMatch() {
           <button
             type="submit"
             disabled={!canSubmit}
-            className="w-full rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white transition-colors enabled:hover:bg-slate-800 disabled:opacity-50"
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-brand px-4 text-[15px] font-extrabold text-white shadow-[0_3px_0_#3730A3] transition enabled:hover:bg-brand-dark enabled:active:translate-y-0.5 enabled:active:shadow-none disabled:opacity-50"
           >
+            <Icon name="plus" size={18} />
             {creating ? 'Creating match…' : 'Create match'}
           </button>
         </form>

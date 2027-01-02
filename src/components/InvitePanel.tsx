@@ -1,7 +1,14 @@
 import { useState } from 'react'
 import { QrCode } from './QrCode'
+import { Icon } from './icons'
 
-export function InvitePanel({ matchID }: { matchID: string }) {
+export function InvitePanel({
+  matchID,
+  compact = false,
+}: {
+  matchID: string
+  compact?: boolean
+}) {
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>(
     'idle',
   )
@@ -19,48 +26,62 @@ export function InvitePanel({ matchID }: { matchID: string }) {
   return (
     <section
       aria-labelledby="invite-heading"
-      className="space-y-3 rounded-lg border border-slate-200 bg-white p-4"
+      className="space-y-2.5 rounded-[18px] border-[1.5px] border-brand-border bg-white p-[13px] shadow-[0_2px_0_rgba(30,27,75,0.03)]"
     >
-      <h2 id="invite-heading" className="text-sm font-semibold text-slate-900">
-        Invite players
+      <h2
+        id="invite-heading"
+        className="flex items-center gap-2 font-display text-[15px] font-semibold text-ink"
+      >
+        <span className="flex h-7 w-7 items-center justify-center rounded-[9px] bg-brand-soft text-brand-ink">
+          <Icon name="share" size={15} />
+        </span>
+        Invite players to this match
       </h2>
-      <p className="text-xs text-slate-500">
-        Only current group members can join. They&apos;ll be asked to sign in
-        first if needed.
-      </p>
+
+      <div className="flex items-center gap-3">
+        <QrCode
+          value={url}
+          label="QR code for the match link"
+          size={compact ? 76 : 88}
+        />
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <p className="text-[11.5px] leading-[1.35] font-bold text-muted">
+            Match lobby link — share with group members to fill open slots. Only
+            current group members can join.
+          </p>
+          <button
+            type="button"
+            onClick={() => void handleCopy()}
+            className="inline-flex h-[34px] w-full items-center justify-center gap-1.5 rounded-xl bg-brand px-3 text-xs font-extrabold text-white shadow-[0_2px_0_#3730A3] transition hover:bg-brand-dark active:translate-y-0.5 active:shadow-none"
+          >
+            <Icon name="copy" size={14} />
+            Copy link
+          </button>
+          {copyState === 'copied' ? (
+            <span role="status" className="text-xs font-bold text-win-ink">
+              Copied
+            </span>
+          ) : null}
+          {copyState === 'failed' ? (
+            <span role="alert" className="text-[11px] font-bold text-muted">
+              Copy failed — copy the link manually below.
+            </span>
+          ) : null}
+        </div>
+      </div>
 
       <input
         readOnly
+        tabIndex={copyState === 'failed' ? 0 : -1}
         aria-label="Match link URL"
         value={url}
         onFocus={(event) => event.currentTarget.select()}
-        className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-700"
+        className={
+          copyState === 'failed'
+            ? 'w-full rounded-xl border-[1.5px] border-line-strong bg-white px-3 py-2 text-xs font-bold text-brand-ink'
+            : 'sr-only'
+        }
       />
-
-      <div className="flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          onClick={() => void handleCopy()}
-          className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50"
-        >
-          Copy link
-        </button>
-        {copyState === 'copied' ? (
-          <span role="status" className="text-xs text-emerald-700">
-            Copied
-          </span>
-        ) : null}
-        {copyState === 'failed' ? (
-          <span className="text-xs text-slate-500">
-            Copy failed — select the link above.
-          </span>
-        ) : null}
-      </div>
-
-      <div className="flex flex-col items-start gap-2">
-        <span className="text-xs font-medium text-slate-600">Scan to join</span>
-        <QrCode value={url} label="QR code for the match link" />
-      </div>
     </section>
   )
 }

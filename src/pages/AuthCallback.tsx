@@ -10,6 +10,8 @@ import { completeSignIn, isAuthProvider } from '../api/auth'
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { clearRedirect, consumeRedirect, peekRedirect } from '../auth/redirect'
+import { BrandLockup } from '../components/Brand'
+import { Icon } from '../components/icons'
 
 function errorMessage(caught: unknown): string {
   if (caught instanceof ApiError) {
@@ -113,22 +115,33 @@ export function AuthCallback() {
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-4 px-4 text-center">
+      <BrandLockup size={38} />
       {error ? (
-        <>
-          <p role="alert" className="text-sm text-red-600">
+        <section className="w-full space-y-3 rounded-[24px] border-[1.5px] border-line bg-white p-5 shadow-[0_4px_0_rgba(30,27,75,0.06)]">
+          <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-[14px] bg-lose-soft text-lose-ink">
+            <Icon name="alert" size={22} />
+          </span>
+          <p
+            role="alert"
+            className="rounded-xl border border-lose-border bg-lose-pale px-3 py-2.5 text-sm font-bold text-lose-ink"
+          >
             {error}
           </p>
           <Link
             to="/signin"
             replace
             state={retryFrom ? { from: retryFrom } : undefined}
-            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800"
+            className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-brand px-4 text-sm font-extrabold text-white shadow-[0_3px_0_#3730A3] transition hover:bg-brand-dark active:translate-y-0.5 active:shadow-none"
           >
             Back to sign in
           </Link>
-        </>
+        </section>
       ) : (
-        <p role="status" className="text-sm text-slate-500">
+        <p
+          role="status"
+          className="inline-flex items-center gap-2 rounded-full border-[1.5px] border-brand-border bg-brand-soft px-3.5 py-2 text-xs font-extrabold text-brand-ink"
+        >
+          <Icon name="refresh" size={14} />
           Finishing sign-in…
         </p>
       )}

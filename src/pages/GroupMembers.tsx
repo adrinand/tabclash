@@ -10,6 +10,7 @@ import {
 import type { GroupDetail, GroupMember, GroupRole } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { GroupSubNav } from '../components/GroupSubNav'
+import { Icon } from '../components/icons'
 
 const ROLE_LABELS: Record<GroupRole, string> = {
   owner: 'Owner',
@@ -24,6 +25,34 @@ type State =
 
 function canManage(role: GroupRole): boolean {
   return role === 'owner' || role === 'admin'
+}
+
+const AVATAR_TONES = [
+  'bg-foos-soft text-foos-ink',
+  'bg-tt-soft text-tt-ink',
+  'bg-brand-soft text-brand-ink',
+  'bg-gold-soft text-gold-ink',
+  'bg-violet-soft text-violet-ink',
+]
+
+function avatarTone(id: string): string {
+  let hash = 0
+  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) % 997
+  return AVATAR_TONES[hash % AVATAR_TONES.length] ?? AVATAR_TONES[0]
+}
+
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return '?'
+  const first = parts[0][0] ?? ''
+  const last = parts.length > 1 ? (parts.at(-1)?.[0] ?? '') : ''
+  return `${first}${last}`.toUpperCase()
+}
+
+const ROLE_CHIP: Record<GroupRole, string> = {
+  owner: 'bg-gold-soft text-gold-ink border-gold-border',
+  admin: 'bg-brand-soft text-brand-ink border-brand-border',
+  member: 'bg-neutral-soft text-neutral-ink border-line',
 }
 
 export function GroupMembers() {
@@ -71,7 +100,7 @@ export function GroupMembers() {
   if (state.status === 'loading') {
     return (
       <main className="mx-auto max-w-md px-4 py-8">
-        <p role="status" className="text-sm text-slate-500">
+        <p role="status" className="text-sm font-semibold text-muted">
           Loading members…
         </p>
       </main>
@@ -81,13 +110,17 @@ export function GroupMembers() {
   if (state.status === 'error') {
     return (
       <main className="mx-auto flex max-w-md flex-col items-start gap-3 px-4 py-8">
-        <p role="alert" className="text-sm text-red-600">
+        <p
+          role="alert"
+          className="w-full rounded-2xl border border-lose-border bg-lose-pale px-4 py-3 text-sm font-bold text-lose-ink"
+        >
           {state.message}
         </p>
         <Link
           to={`/groups/${id}`}
-          className="text-sm underline transition-colors hover:text-slate-900"
+          className="inline-flex items-center gap-1 text-sm font-extrabold text-brand-ink"
         >
+          <Icon name="arrowLeft" size={14} />
           Back to the group
         </Link>
       </main>
@@ -161,36 +194,40 @@ export function GroupMembers() {
   }
 
   return (
-    <main className="mx-auto max-w-md space-y-5 px-4 py-6">
-      <div>
-        <Link
-          to={`/groups/${group.id}`}
-          className="text-sm text-slate-600 underline transition-colors hover:text-slate-900"
-        >
-          Back to {group.name}
-        </Link>
-      </div>
+    <main className="mx-auto max-w-md space-y-4 px-4 py-6">
+      <Link
+        to={`/groups/${group.id}`}
+        className="inline-flex items-center gap-1 text-xs font-extrabold text-brand-ink"
+      >
+        <Icon name="arrowLeft" size={13} />
+        Back to {group.name}
+      </Link>
 
       <GroupSubNav groupID={group.id} role={group.role} />
 
       <header className="space-y-1">
-        <h1 className="text-xl font-semibold tracking-tight">Members</h1>
-        <p className="text-sm text-slate-600">
+        <h1 className="font-display text-[26px] leading-tight font-bold tracking-tight text-ink">
+          Members
+        </h1>
+        <p className="text-xs font-semibold text-muted">
           Everyone in {group.name}. Admins and the owner can change roles and
           remove members.
         </p>
       </header>
 
       {actionError ? (
-        <p role="alert" className="text-sm text-red-600">
+        <p
+          role="alert"
+          className="rounded-xl border border-lose-border bg-lose-pale px-3 py-2 text-sm font-bold text-lose-ink"
+        >
           {actionError}
         </p>
       ) : null}
 
       {members.length === 0 ? (
-        <p className="text-sm text-slate-500">No members to show.</p>
+        <p className="text-sm font-semibold text-muted">No members to show.</p>
       ) : (
-        <ul className="space-y-2">
+        <ul className="space-y-2.5">
           {members.map((member) => {
             const isSelf = member.user_id === me?.id
             const editable = manage && member.role !== 'owner' && !isSelf
@@ -200,22 +237,50 @@ export function GroupMembers() {
             return (
               <li
                 key={member.user_id}
-                className="space-y-3 rounded-lg border border-slate-200 bg-white px-4 py-3"
+                className="space-y-3 rounded-[18px] border-[1.5px] border-line bg-white px-3.5 py-3 shadow-[0_2px_0_rgba(30,27,75,0.03)]"
               >
                 <div className="flex items-center justify-between gap-3">
-                  <span className="truncate text-sm font-medium text-slate-900">
-                    {member.name}
-                    {isSelf ? ' (you)' : ''}
-                  </span>
-                  <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    {member.avatar ? (
+                      <img
+                        src={member.avatar}
+                        alt=""
+                        className="h-9 w-9 shrink-0 rounded-full border-2 border-white object-cover shadow-sm"
+                      />
+                    ) : (
+                      <span
+                        aria-hidden="true"
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-white text-[11px] font-black shadow-sm ${avatarTone(member.user_id)}`}
+                      >
+                        {initials(member.name)}
+                      </span>
+                    )}
+                    <span className="min-w-0 truncate text-sm font-extrabold text-ink">
+                      {member.name}
+                      {isSelf ? ' (you)' : ''}
+                    </span>
+                  </div>
+                  <span
+                    className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-extrabold ${ROLE_CHIP[member.role]}`}
+                  >
+                    <Icon
+                      name={
+                        member.role === 'owner'
+                          ? 'star'
+                          : member.role === 'admin'
+                            ? 'shield'
+                            : 'user'
+                      }
+                      size={10}
+                    />
                     {ROLE_LABELS[member.role]}
                   </span>
                 </div>
 
                 {editable ? (
                   confirming ? (
-                    <div className="space-y-2">
-                      <p className="text-sm text-slate-700">
+                    <div className="space-y-2 rounded-xl bg-lose-pale p-3">
+                      <p className="text-sm font-semibold text-ink">
                         Remove {member.name} from the group? Their matches and
                         rating are kept but they disappear from the leaderboard.
                       </p>
@@ -225,7 +290,7 @@ export function GroupMembers() {
                           disabled={anyBusy}
                           aria-label={`Confirm removing ${member.name}`}
                           onClick={() => void handleRemove(member)}
-                          className="flex-1 rounded-lg bg-red-600 px-3 py-1.5 text-sm font-medium text-white transition-colors enabled:hover:bg-red-700 disabled:opacity-50"
+                          className="flex-1 rounded-xl bg-lose px-3 py-1.5 text-sm font-extrabold text-white shadow-[0_2px_0_#9F1239] transition enabled:hover:bg-lose-ink enabled:active:translate-y-0.5 enabled:active:shadow-none disabled:opacity-50"
                         >
                           {busy ? 'Removing…' : 'Remove'}
                         </button>
@@ -233,14 +298,14 @@ export function GroupMembers() {
                           type="button"
                           disabled={anyBusy}
                           onClick={() => setConfirmRemoveId(null)}
-                          className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50 disabled:opacity-50"
+                          className="flex-1 rounded-xl border-[1.5px] border-line-strong bg-white px-3 py-1.5 text-sm font-extrabold text-ink transition enabled:hover:bg-sand disabled:opacity-50"
                         >
                           Cancel
                         </button>
                       </div>
                     </div>
                   ) : (
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap gap-2 pl-[46px]">
                       <button
                         type="button"
                         disabled={anyBusy}
@@ -250,7 +315,7 @@ export function GroupMembers() {
                             : `Make ${member.name} an admin`
                         }
                         onClick={() => void handleRoleChange(member)}
-                        className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50 disabled:opacity-50"
+                        className="rounded-xl border-[1.5px] border-line-strong bg-sand px-2.5 py-1.5 text-[11.5px] font-extrabold text-ink transition enabled:hover:bg-white disabled:opacity-50"
                       >
                         {member.role === 'admin' ? 'Make member' : 'Make admin'}
                       </button>
@@ -259,7 +324,7 @@ export function GroupMembers() {
                         disabled={anyBusy}
                         aria-label={`Remove ${member.name}`}
                         onClick={() => setConfirmRemoveId(member.user_id)}
-                        className="rounded-lg border border-red-300 px-3 py-1.5 text-xs font-medium text-red-700 transition-colors enabled:hover:bg-red-50 disabled:opacity-50"
+                        className="rounded-xl border-[1.5px] border-lose-border bg-white px-2.5 py-1.5 text-[11.5px] font-extrabold text-lose-ink transition enabled:hover:bg-lose-pale disabled:opacity-50"
                       >
                         Remove
                       </button>

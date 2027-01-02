@@ -23,7 +23,7 @@ function unexpected(url: string): never {
 }
 
 describe('authentication flows', () => {
-  it('shows only the sign-in screen to unauthenticated users', async () => {
+  it('shows the landing page to unauthenticated users', async () => {
     const fetchMock = mockFetch((url) => {
       if (url === '/api/me') return unauthorized()
       unexpected(url)
@@ -32,14 +32,22 @@ describe('authentication flows', () => {
     renderAt('/')
 
     expect(
-      await screen.findByRole('heading', { name: 'Tabclash' }),
+      await screen.findByRole('heading', { name: /Settle the score/ }),
     ).toBeInTheDocument()
-    expect(
-      await screen.findByRole('link', { name: 'Continue with Google' }),
-    ).toHaveAttribute('href', '/api/auth/google/start')
-    expect(
-      screen.getByRole('link', { name: 'Continue with Slack' }),
-    ).toHaveAttribute('href', '/api/auth/slack/start')
+    const googleLinks = screen.getAllByRole('link', {
+      name: 'Continue with Google',
+    })
+    expect(googleLinks.length).toBeGreaterThan(0)
+    for (const link of googleLinks) {
+      expect(link).toHaveAttribute('href', '/api/auth/google/start')
+    }
+    const slackLinks = screen.getAllByRole('link', {
+      name: 'Continue with Slack',
+    })
+    expect(slackLinks.length).toBeGreaterThan(0)
+    for (const link of slackLinks) {
+      expect(link).toHaveAttribute('href', '/api/auth/slack/start')
+    }
     expect(screen.queryByText('Your groups')).not.toBeInTheDocument()
     expect(fetchMock.mock.calls.every(([url]) => url === '/api/me')).toBe(true)
     expect(localStorage.length).toBe(0)

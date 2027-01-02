@@ -4,6 +4,8 @@ import { confirmMerge, declineMerge } from '../api/auth'
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { clearRedirect, consumeRedirect } from '../auth/redirect'
+import { BrandLockup } from '../components/Brand'
+import { Icon } from '../components/icons'
 
 export function MergeConfirm() {
   const { pendingMerge, clearMerge, refresh } = useAuth()
@@ -86,58 +88,67 @@ export function MergeConfirm() {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 px-4">
-      <header className="space-y-2">
-        <h1 className="text-2xl font-semibold tracking-tight">
-          Merge your accounts?
-        </h1>
-        <p className="text-sm text-slate-600">
-          We found an existing Tabclash account with the email{' '}
-          <span className="font-medium text-slate-900">{email}</span>. Sign in
-          with this identity and merge it into that account?
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-5 px-4">
+      <BrandLockup size={36} />
+      <section className="space-y-5 rounded-[24px] border-[1.5px] border-line bg-white p-5 shadow-[0_4px_0_rgba(30,27,75,0.06)]">
+        <span className="flex h-11 w-11 items-center justify-center rounded-[14px] bg-brand-soft text-brand-ink">
+          <Icon name="users" size={22} />
+        </span>
+        <header className="space-y-2">
+          <h1 className="font-display text-[24px] leading-tight font-bold tracking-tight text-ink">
+            Merge your accounts?
+          </h1>
+          <p className="text-sm font-semibold text-muted">
+            We found an existing Tabclash account with the email{' '}
+            <span className="font-extrabold text-ink">{email}</span>. Sign in
+            with this identity and merge it into that account?
+          </p>
+        </header>
+
+        {error ? (
+          <p
+            role="alert"
+            className="rounded-xl border border-lose-border bg-lose-pale px-3 py-2.5 text-sm font-bold text-lose-ink"
+          >
+            {error}
+          </p>
+        ) : null}
+
+        <div className="space-y-3">
+          <button
+            type="button"
+            disabled={submitting !== null}
+            onClick={() => void handleConfirm()}
+            className="block h-12 w-full rounded-xl bg-brand px-4 text-sm font-extrabold text-white shadow-[0_3px_0_#3730A3] transition enabled:hover:bg-brand-dark enabled:active:translate-y-0.5 enabled:active:shadow-none disabled:opacity-50"
+          >
+            {submitting === 'confirm' ? 'Merging…' : 'Merge and sign in'}
+          </button>
+          <button
+            type="button"
+            disabled={submitting !== null}
+            onClick={() => void handleDecline()}
+            className="block h-12 w-full rounded-xl border-[1.5px] border-line-strong bg-white px-4 text-sm font-extrabold text-ink shadow-[0_2px_0_#EAE2D3] transition enabled:hover:bg-sand enabled:active:translate-y-0.5 enabled:active:shadow-none disabled:opacity-50"
+          >
+            {submitting === 'decline' ? 'Cancelling…' : 'Cancel sign-in'}
+          </button>
+        </div>
+
+        <p className="text-xs font-semibold text-muted">
+          Cancelling leaves your existing account unchanged and creates no new
+          account.
         </p>
-      </header>
 
-      {error ? (
-        <p role="alert" className="text-sm text-red-600">
-          {error}
-        </p>
-      ) : null}
-
-      <div className="space-y-3">
-        <button
-          type="button"
-          disabled={submitting !== null}
-          onClick={() => void handleConfirm()}
-          className="block w-full rounded-lg bg-slate-900 px-4 py-3 text-sm font-medium text-white transition-colors enabled:hover:bg-slate-800 disabled:opacity-50"
-        >
-          {submitting === 'confirm' ? 'Merging…' : 'Merge and sign in'}
-        </button>
-        <button
-          type="button"
-          disabled={submitting !== null}
-          onClick={() => void handleDecline()}
-          className="block w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50 disabled:opacity-50"
-        >
-          {submitting === 'decline' ? 'Cancelling…' : 'Cancel sign-in'}
-        </button>
-      </div>
-
-      <p className="text-xs text-slate-500">
-        Cancelling leaves your existing account unchanged and creates no new
-        account.
-      </p>
-
-      {error ? (
-        <Link
-          to="/signin"
-          replace
-          onClick={() => clearMerge()}
-          className="text-center text-sm underline transition-colors hover:text-slate-900"
-        >
-          Back to sign in
-        </Link>
-      ) : null}
+        {error ? (
+          <Link
+            to="/signin"
+            replace
+            onClick={() => clearMerge()}
+            className="block text-center text-sm font-extrabold text-brand-ink underline underline-offset-2 transition-colors hover:text-brand-dark"
+          >
+            Back to sign in
+          </Link>
+        ) : null}
+      </section>
     </main>
   )
 }

@@ -17,6 +17,7 @@ import { MatchList } from './MatchList'
 import { PullToRefresh } from './PullToRefresh'
 import { RefreshButton } from './RefreshButton'
 import { SelectMenu } from './SelectMenu'
+import { Icon } from './icons'
 
 interface Filters {
   sport: '' | Sport
@@ -294,9 +295,9 @@ export function GroupMatchesFeed({ group }: { group: GroupDetail }) {
         <div className="flex items-center justify-between gap-3">
           <h2
             id="group-matches-heading"
-            className="text-sm font-semibold text-slate-900"
+            className="font-display text-[17px] font-semibold text-ink"
           >
-            Matches
+            Group matches
           </h2>
           <div className="flex items-center gap-2">
             <RefreshButton
@@ -306,12 +307,13 @@ export function GroupMatchesFeed({ group }: { group: GroupDetail }) {
             {canCreateInGroup(group) ? (
               <Link
                 to={`/matches/new?group=${encodeURIComponent(group.id)}`}
-                className="rounded-lg bg-slate-900 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-slate-800"
+                className="inline-flex h-8 items-center gap-1 rounded-xl bg-brand px-3 text-xs font-extrabold text-white shadow-[0_2px_0_#3730A3] transition hover:bg-brand-dark active:translate-y-0.5 active:shadow-none"
               >
+                <Icon name="plus" size={14} />
                 New match
               </Link>
             ) : (
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-muted">
                 Only admins and the owner can create matches.
               </p>
             )}
@@ -374,18 +376,18 @@ export function GroupMatchesFeed({ group }: { group: GroupDetail }) {
         </div>
 
         {status === 'loading' ? (
-          <p role="status" className="text-sm text-slate-500">
+          <p role="status" className="text-sm font-semibold text-muted">
             Loading matches…
           </p>
         ) : status === 'error' ? (
           <div className="space-y-2">
-            <p role="alert" className="text-sm text-red-600">
+            <p role="alert" className="text-sm text-lose-ink">
               {error}
             </p>
             <button
               type="button"
               onClick={() => void load()}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50"
+              className="rounded-xl border-[1.5px] border-line-strong bg-white px-3 py-1.5 text-sm font-extrabold text-ink shadow-[0_2px_0_#EAE2D3] transition enabled:hover:bg-sand"
             >
               Try again
             </button>
@@ -394,6 +396,8 @@ export function GroupMatchesFeed({ group }: { group: GroupDetail }) {
           <MatchList
             matches={matches}
             emptyMessage="No matches in this group yet."
+            viewerId={me?.id ?? null}
+            groupName={group.name}
             quickJoin={{
               viewerId: me?.id ?? null,
               joiningMatchId,
@@ -404,7 +408,7 @@ export function GroupMatchesFeed({ group }: { group: GroupDetail }) {
         )}
 
         {loadMoreError ? (
-          <p role="alert" className="text-sm text-red-600">
+          <p role="alert" className="text-sm text-lose-ink">
             {loadMoreError}
           </p>
         ) : null}
@@ -414,7 +418,7 @@ export function GroupMatchesFeed({ group }: { group: GroupDetail }) {
             type="button"
             disabled={loadingMore}
             onClick={() => void loadMore()}
-            className="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50 disabled:opacity-50"
+            className="w-full rounded-xl border-[1.5px] border-line-strong bg-white px-4 py-2 text-sm font-extrabold text-ink shadow-[0_2px_0_#EAE2D3] transition enabled:hover:bg-sand disabled:opacity-50"
           >
             {loadingMore ? 'Loading…' : 'Load more'}
           </button>

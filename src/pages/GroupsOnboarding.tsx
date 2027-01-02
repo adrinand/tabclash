@@ -4,6 +4,8 @@ import { ApiError } from '../api/client'
 import { listGroups } from '../api/groups'
 import { useAuth } from '../auth/AuthContext'
 import { CreateGroupForm } from '../components/CreateGroupForm'
+import { MascotSticker } from '../components/Brand'
+import { Icon } from '../components/icons'
 
 type State =
   | { status: 'loading' }
@@ -73,7 +75,7 @@ export function GroupsOnboarding() {
   if (state.status === 'loading') {
     return (
       <main className="mx-auto max-w-md px-4 py-8">
-        <p role="status" className="text-sm text-slate-500">
+        <p role="status" className="text-sm font-semibold text-muted">
           Loading…
         </p>
       </main>
@@ -83,13 +85,16 @@ export function GroupsOnboarding() {
   if (state.status === 'error') {
     return (
       <main className="mx-auto flex max-w-md flex-col items-start gap-3 px-4 py-8">
-        <p role="alert" className="text-sm text-red-600">
+        <p
+          role="alert"
+          className="w-full rounded-2xl border border-lose-border bg-lose-pale px-4 py-3 text-sm font-bold text-lose-ink"
+        >
           {state.message}
         </p>
         <button
           type="button"
           onClick={() => retry()}
-          className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors enabled:hover:bg-slate-800 disabled:opacity-50"
+          className="rounded-xl bg-brand px-4 py-2 text-sm font-extrabold text-white shadow-[0_3px_0_#3730A3] transition enabled:hover:bg-brand-dark disabled:opacity-50"
         >
           Try again
         </button>
@@ -102,23 +107,29 @@ export function GroupsOnboarding() {
   }
 
   return (
-    <main className="mx-auto max-w-md space-y-6 px-4 py-8">
-      <header className="space-y-2">
-        <h1 className="text-xl font-semibold tracking-tight">
-          Welcome{me?.name ? `, ${me.name}` : ''}
-        </h1>
-        <p className="text-sm text-slate-600">
-          You are not in a group yet. Answer two quick questions to create one,
-          or open an invite link a teammate shared with you.
-        </p>
-      </header>
+    <main className="mx-auto max-w-md space-y-4 px-4 py-6">
+      <section className="flex items-center gap-2 rounded-[20px] border-[1.5px] border-brand-border bg-brand-soft py-2 pr-3.5 pl-1.5">
+        <MascotSticker pose="wave" size={82} className="-ml-1 shrink-0" />
+        <div className="space-y-1">
+          <h1 className="font-display text-xl leading-tight font-bold tracking-tight text-ink">
+            Welcome{me?.name ? `, ${me.name}` : ''}
+          </h1>
+          <p className="text-xs leading-snug font-bold text-muted">
+            You&apos;re not in a group yet. Start a crew in two quick steps — or
+            open a teammate&apos;s invite link.
+          </p>
+        </div>
+      </section>
 
       <CreateGroupForm />
 
-      <p className="text-xs text-slate-500">
-        Have an invite link? Open it in your browser while signed in to join the
-        group.
-      </p>
+      <div className="flex items-start gap-2 px-1.5">
+        <Icon name="link" size={16} className="mt-0.5 shrink-0 text-brand" />
+        <p className="text-xs leading-snug font-bold text-muted">
+          Have an invite link? Open it in your browser while signed in to join
+          straight away.
+        </p>
+      </div>
     </main>
   )
 }

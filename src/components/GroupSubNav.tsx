@@ -10,10 +10,10 @@ export function GroupSubNav({
 }) {
   const manage = role === 'owner' || role === 'admin'
   const itemClass = ({ isActive }: { isActive: boolean }) =>
-    `rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${
+    `rounded-xl border-[1.5px] px-3 py-2 text-[13px] font-extrabold transition-colors ${
       isActive
-        ? 'border-slate-900 bg-slate-900 text-white'
-        : 'border-slate-300 text-slate-900 hover:border-slate-400 hover:bg-slate-50'
+        ? 'border-brand bg-brand text-white shadow-[0_2px_0_#3730A3]'
+        : 'border-line-strong bg-white text-ink hover:bg-sand'
     }`
 
   return (

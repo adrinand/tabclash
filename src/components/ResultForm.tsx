@@ -91,16 +91,21 @@ export function ResultForm({
   return (
     <section
       aria-labelledby="result-heading"
-      className="space-y-4 rounded-lg border border-slate-200 bg-white p-4"
+      className="space-y-4 rounded-[20px] border-[1.5px] border-line bg-white p-4 shadow-[0_2px_0_rgba(30,27,75,0.03)]"
     >
       <div className="space-y-1">
-        <h2
-          id="result-heading"
-          className="text-sm font-semibold text-slate-900"
-        >
-          Submit result
-        </h2>
-        <p className="text-xs text-slate-500">
+        <div className="flex items-center justify-between gap-2">
+          <h2
+            id="result-heading"
+            className="font-display text-lg font-semibold text-ink"
+          >
+            Submit result
+          </h2>
+          <span className="rounded-full bg-sand px-2.5 py-1 text-[10.5px] font-extrabold text-muted">
+            To {target} · win by 2
+          </span>
+        </div>
+        <p className="text-xs font-semibold text-muted">
           {bestOf === 1
             ? `One game to ${target}, win by 2.`
             : `Best of ${bestOf}: first to ${requiredWins} games. Each game goes to ${target}, win by 2.`}
@@ -115,13 +120,19 @@ export function ResultForm({
       />
 
       {remaining > 0 ? (
-        <p role="status" className="text-sm text-slate-600">
+        <p
+          role="status"
+          className="rounded-xl bg-gold-soft px-3 py-2 text-xs font-extrabold text-gold-ink"
+        >
           You can submit in {remaining}s.
         </p>
       ) : null}
 
       {error ? (
-        <p role="alert" className="text-sm text-red-600">
+        <p
+          role="alert"
+          className="rounded-xl border border-lose-border bg-lose-pale px-3 py-2 text-xs font-bold text-lose-ink"
+        >
           {error}
         </p>
       ) : null}
@@ -130,10 +141,13 @@ export function ResultForm({
         type="button"
         disabled={!canSubmit}
         onClick={() => void handleSubmit()}
-        className="w-full rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white transition-colors enabled:hover:bg-slate-800 disabled:opacity-50"
+        className="h-12 w-full rounded-xl bg-brand px-4 text-[15px] font-extrabold text-white shadow-[0_3px_0_#3730A3] transition enabled:hover:bg-brand-dark enabled:active:translate-y-0.5 enabled:active:shadow-none disabled:opacity-50"
       >
         {submitting ? 'Submitting…' : 'Submit result'}
       </button>
+      <p className="text-center text-[10.5px] font-bold text-muted">
+        Opposing player confirms next (or auto-validates after 24h)
+      </p>
     </section>
   )
 }

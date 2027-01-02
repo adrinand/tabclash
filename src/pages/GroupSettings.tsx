@@ -22,6 +22,7 @@ import type {
 import { useAuth } from '../auth/AuthContext'
 import { GroupSubNav } from '../components/GroupSubNav'
 import { SelectMenu } from '../components/SelectMenu'
+import { Icon, SlackIcon, SportIcon } from '../components/icons'
 
 const SPORTS: Sport[] = ['foosball', 'table_tennis']
 
@@ -125,7 +126,7 @@ export function GroupSettings() {
   if (state.status === 'loading') {
     return (
       <main className="mx-auto max-w-md px-4 py-8">
-        <p role="status" className="text-sm text-slate-500">
+        <p role="status" className="text-sm font-semibold text-muted">
           Loading settings…
         </p>
       </main>
@@ -135,13 +136,17 @@ export function GroupSettings() {
   if (state.status === 'error') {
     return (
       <main className="mx-auto flex max-w-md flex-col items-start gap-3 px-4 py-8">
-        <p role="alert" className="text-sm text-red-600">
+        <p
+          role="alert"
+          className="w-full rounded-2xl border border-lose-border bg-lose-pale px-4 py-3 text-sm font-bold text-lose-ink"
+        >
           {state.message}
         </p>
         <Link
           to={`/groups/${id}`}
-          className="text-sm underline transition-colors hover:text-slate-900"
+          className="inline-flex items-center gap-1 text-sm font-extrabold text-brand-ink hover:underline"
         >
+          <Icon name="arrowLeft" size={14} />
           Back to the group
         </Link>
       </main>
@@ -420,24 +425,25 @@ function SettingsContent({
   }
 
   return (
-    <main className="mx-auto max-w-md space-y-6 px-4 py-6">
-      <div>
-        <Link
-          to={`/groups/${group.id}`}
-          className="text-sm text-slate-600 underline transition-colors hover:text-slate-900"
-        >
-          Back to {group.name}
-        </Link>
-      </div>
+    <main className="mx-auto max-w-md space-y-4 px-4 py-6">
+      <Link
+        to={`/groups/${group.id}`}
+        className="inline-flex items-center gap-1 text-xs font-extrabold text-brand-ink"
+      >
+        <Icon name="arrowLeft" size={13} />
+        Back to {group.name}
+      </Link>
+
+      <h1 className="font-display text-[26px] leading-tight font-bold tracking-tight text-ink">
+        Group settings
+      </h1>
 
       <GroupSubNav groupID={group.id} role={group.role} />
-
-      <h1 className="text-xl font-semibold tracking-tight">Group settings</h1>
 
       {notice ? (
         <p
           role="status"
-          className="rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700"
+          className="rounded-xl border border-win-border bg-win-soft px-3 py-2 text-sm font-bold text-win-ink"
         >
           {notice}
         </p>
@@ -446,17 +452,20 @@ function SettingsContent({
       <form
         aria-labelledby="details-heading"
         onSubmit={(event) => void handleSave(event)}
-        className="space-y-4 rounded-lg border border-slate-200 bg-white p-4"
+        className="space-y-4 rounded-[22px] border-[1.5px] border-line bg-white p-4 shadow-[0_2px_0_rgba(30,27,75,0.03)]"
       >
         <h2
           id="details-heading"
-          className="text-sm font-semibold text-slate-900"
+          className="font-display text-[17px] font-semibold text-ink"
         >
           Details and rules
         </h2>
 
         <div className="space-y-1">
-          <label htmlFor="group-name" className="text-sm text-slate-700">
+          <label
+            htmlFor="group-name"
+            className="text-xs font-extrabold text-ink"
+          >
             Group name
           </label>
           <input
@@ -464,12 +473,15 @@ function SettingsContent({
             value={name}
             maxLength={100}
             onChange={(event) => setName(event.target.value)}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            className="w-full rounded-xl border-[1.5px] border-line-strong bg-[#FFFDF8] px-3 py-2.5 text-sm font-bold text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
           />
         </div>
 
         <div className="space-y-1">
-          <label htmlFor="group-description" className="text-sm text-slate-700">
+          <label
+            htmlFor="group-description"
+            className="text-xs font-extrabold text-ink"
+          >
             Description (optional)
           </label>
           <textarea
@@ -478,64 +490,99 @@ function SettingsContent({
             maxLength={1000}
             rows={3}
             onChange={(event) => setDescription(event.target.value)}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            className="w-full rounded-xl border-[1.5px] border-line-strong bg-[#FFFDF8] px-3 py-2.5 text-sm font-bold text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
           />
         </div>
 
         <fieldset className="space-y-2">
-          <legend className="text-sm text-slate-700">Enabled sports</legend>
-          {SPORTS.map((sport) => (
-            <div key={sport} className="space-y-1">
-              <label className="flex items-center gap-2 text-sm text-slate-900">
-                <input
-                  type="checkbox"
-                  checked={sports[sport].enabled}
-                  onChange={(event) =>
-                    setSports((current) => ({
-                      ...current,
-                      [sport]: {
-                        ...current[sport],
-                        enabled: event.target.checked,
-                      },
-                    }))
-                  }
-                  className="h-4 w-4 accent-slate-900"
-                />
-                {SPORT_LABELS[sport]}
-              </label>
-              <div className="flex items-center gap-2 pl-6">
-                <label
-                  htmlFor={`best-of-${sport}`}
-                  className="text-xs text-slate-600"
-                >
-                  Best of
-                </label>
-                <SelectMenu
-                  id={`best-of-${sport}`}
-                  ariaLabel={`${SPORT_LABELS[sport]} best of`}
-                  value={String(sports[sport].best_of)}
-                  disabled={!sports[sport].enabled}
-                  onChange={(value) => {
-                    const bestOf: BestOf =
-                      value === 'any' ? 'any' : Number(value)
-                    setSports((current) => ({
-                      ...current,
-                      [sport]: { ...current[sport], best_of: bestOf },
-                    }))
-                  }}
-                  options={BEST_OF_OPTIONS[sport].map((value) => ({
-                    value: String(value),
-                    label: value === 'any' ? 'Any' : String(value),
-                  }))}
-                  className="w-28"
-                />
+          <legend className="text-xs font-extrabold text-ink">
+            Enabled sports
+          </legend>
+          {SPORTS.map((sport) => {
+            const foos = sport === 'foosball'
+            return (
+              <div
+                key={sport}
+                className={`space-y-2.5 rounded-2xl border-[1.5px] p-3 ${
+                  foos
+                    ? 'border-foos-border bg-[#FFFBF5]'
+                    : 'border-tt-border bg-[#F5FFFC]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <label className="flex cursor-pointer items-center gap-2 text-[13px] font-extrabold text-ink">
+                    <input
+                      type="checkbox"
+                      checked={sports[sport].enabled}
+                      onChange={(event) =>
+                        setSports((current) => ({
+                          ...current,
+                          [sport]: {
+                            ...current[sport],
+                            enabled: event.target.checked,
+                          },
+                        }))
+                      }
+                      className={`h-4 w-4 ${foos ? 'accent-foos-strong' : 'accent-tt'}`}
+                    />
+                    <span
+                      className={`flex h-7 w-7 items-center justify-center rounded-[8px] ${
+                        foos
+                          ? 'bg-foos-soft text-foos-strong'
+                          : 'bg-tt-soft text-tt-strong'
+                      }`}
+                    >
+                      <SportIcon sport={sport} size={16} />
+                    </span>
+                    {SPORT_LABELS[sport]}
+                  </label>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                      foos
+                        ? 'bg-foos-soft text-foos-ink'
+                        : 'bg-tt-soft text-tt-ink'
+                    }`}
+                  >
+                    Target {foos ? '10' : '11'} pts
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 pl-6">
+                  <label
+                    htmlFor={`best-of-${sport}`}
+                    className="text-[11px] font-extrabold text-muted"
+                  >
+                    Best of
+                  </label>
+                  <SelectMenu
+                    id={`best-of-${sport}`}
+                    ariaLabel={`${SPORT_LABELS[sport]} best of`}
+                    value={String(sports[sport].best_of)}
+                    disabled={!sports[sport].enabled}
+                    onChange={(value) => {
+                      const bestOf: BestOf =
+                        value === 'any' ? 'any' : Number(value)
+                      setSports((current) => ({
+                        ...current,
+                        [sport]: { ...current[sport], best_of: bestOf },
+                      }))
+                    }}
+                    options={BEST_OF_OPTIONS[sport].map((value) => ({
+                      value: String(value),
+                      label: value === 'any' ? 'Any' : String(value),
+                    }))}
+                    className="w-32"
+                  />
+                </div>
               </div>
-            </div>
-          ))}
+            )
+          })}
         </fieldset>
 
         <div className="space-y-1">
-          <label htmlFor="match-creation" className="text-sm text-slate-700">
+          <label
+            htmlFor="match-creation"
+            className="text-xs font-extrabold text-ink"
+          >
             Who can create matches
           </label>
           <SelectMenu
@@ -552,7 +599,10 @@ function SettingsContent({
         </div>
 
         <div className="space-y-1">
-          <label htmlFor="invite-policy" className="text-sm text-slate-700">
+          <label
+            htmlFor="invite-policy"
+            className="text-xs font-extrabold text-ink"
+          >
             Who can see the invite link
           </label>
           <SelectMenu
@@ -566,13 +616,16 @@ function SettingsContent({
               }),
             )}
           />
-          <p className="text-xs text-slate-500">
+          <p className="text-[11px] font-bold text-muted">
             Only admins and owners can create, regenerate or disable the link.
           </p>
         </div>
 
         {saveError ? (
-          <p role="alert" className="text-sm text-red-600">
+          <p
+            role="alert"
+            className="rounded-xl border border-lose-border bg-lose-pale px-3 py-2 text-sm font-bold text-lose-ink"
+          >
             {saveError}
           </p>
         ) : null}
@@ -580,7 +633,7 @@ function SettingsContent({
         <button
           type="submit"
           disabled={saving}
-          className="w-full rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors enabled:hover:bg-slate-800 disabled:opacity-50"
+          className="h-11 w-full rounded-xl bg-brand px-4 text-sm font-extrabold text-white shadow-[0_3px_0_#3730A3] transition enabled:hover:bg-brand-dark enabled:active:translate-y-0.5 enabled:active:shadow-none disabled:opacity-50"
         >
           {saving ? 'Saving…' : 'Save settings'}
         </button>
@@ -588,17 +641,42 @@ function SettingsContent({
 
       <section
         aria-labelledby="invite-heading"
-        className="space-y-3 rounded-lg border border-slate-200 bg-white p-4"
+        className="space-y-3 rounded-[22px] border-2 border-brand-border bg-[#FCFBFF] p-4 shadow-[0_2px_0_rgba(30,27,75,0.03)]"
       >
-        <h2
-          id="invite-heading"
-          className="text-sm font-semibold text-slate-900"
-        >
-          Invite link
-        </h2>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-brand text-white">
+              <Icon name="link" size={17} />
+            </span>
+            <h2
+              id="invite-heading"
+              className="font-display text-[17px] font-semibold text-ink"
+            >
+              Invite link
+            </h2>
+          </div>
+          <span
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10.5px] font-extrabold ${
+              inviteUrl
+                ? 'bg-win-soft text-win-ink'
+                : 'bg-neutral-soft text-neutral-ink'
+            }`}
+          >
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${inviteUrl ? 'bg-win' : 'bg-faint'}`}
+            />
+            {inviteUrl ? 'Active' : 'Off'}
+          </span>
+        </div>
+        <p className="text-xs font-semibold text-muted">
+          Anyone signed in who opens this link joins {group.name} as a member.
+        </p>
 
         {inviteError ? (
-          <p role="alert" className="text-sm text-red-600">
+          <p
+            role="alert"
+            className="rounded-xl border border-lose-border bg-lose-pale px-3 py-2 text-sm font-bold text-lose-ink"
+          >
             {inviteError}
           </p>
         ) : null}
@@ -610,7 +688,7 @@ function SettingsContent({
               aria-label="Invite link URL"
               value={inviteUrl}
               onFocus={(event) => event.currentTarget.select()}
-              className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-700"
+              className="w-full rounded-xl border-[1.5px] border-line-strong bg-white px-3 py-2.5 text-xs font-bold text-brand-ink"
             />
             {inviteConfirm === null ? (
               <>
@@ -618,7 +696,7 @@ function SettingsContent({
                   <button
                     type="button"
                     onClick={() => void handleCopyInvite()}
-                    className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50"
+                    className="rounded-xl border-[1.5px] border-line-strong bg-white px-3 py-2 text-sm font-extrabold text-ink transition enabled:hover:bg-sand"
                   >
                     Copy link
                   </button>
@@ -626,7 +704,7 @@ function SettingsContent({
                     type="button"
                     disabled={inviteBusy}
                     onClick={() => setInviteConfirm('regenerate')}
-                    className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50 disabled:opacity-50"
+                    className="rounded-xl border-[1.5px] border-line-strong bg-white px-3 py-2 text-sm font-extrabold text-ink transition enabled:hover:bg-sand disabled:opacity-50"
                   >
                     Regenerate link
                   </button>
@@ -634,25 +712,25 @@ function SettingsContent({
                     type="button"
                     disabled={inviteBusy}
                     onClick={() => setInviteConfirm('disable')}
-                    className="rounded-lg border border-red-300 px-3 py-2 text-sm font-medium text-red-700 transition-colors enabled:hover:bg-red-50 disabled:opacity-50"
+                    className="rounded-xl border-[1.5px] border-lose-border bg-white px-3 py-2 text-sm font-extrabold text-lose-ink transition enabled:hover:bg-lose-pale disabled:opacity-50"
                   >
                     Disable link
                   </button>
                 </div>
                 {copyState === 'copied' ? (
-                  <p role="status" className="text-xs text-emerald-700">
+                  <p role="status" className="text-xs font-bold text-win-ink">
                     Copied
                   </p>
                 ) : null}
                 {copyState === 'failed' ? (
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-muted">
                     Copy failed — select the link above.
                   </p>
                 ) : null}
               </>
             ) : (
               <div className="space-y-2">
-                <p className="text-sm text-slate-700">
+                <p className="text-sm font-semibold text-ink">
                   {inviteConfirm === 'regenerate'
                     ? 'Regenerate the invite link? The current link stops working immediately.'
                     : 'Disable the invite link? Anyone with the current link will no longer be able to join.'}
@@ -666,7 +744,7 @@ function SettingsContent({
                         ? handleRegenerateInvite()
                         : handleDisableInvite())
                     }
-                    className="flex-1 rounded-lg bg-red-600 px-3 py-2 text-sm font-medium text-white transition-colors enabled:hover:bg-red-700 disabled:opacity-50"
+                    className="flex-1 rounded-xl bg-lose px-3 py-2 text-sm font-extrabold text-white shadow-[0_2px_0_#9F1239] transition enabled:hover:bg-lose-ink disabled:opacity-50"
                   >
                     {inviteBusy
                       ? 'Working…'
@@ -678,7 +756,7 @@ function SettingsContent({
                     type="button"
                     disabled={inviteBusy}
                     onClick={() => setInviteConfirm(null)}
-                    className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50 disabled:opacity-50"
+                    className="flex-1 rounded-xl border-[1.5px] border-line-strong bg-white px-3 py-2 text-sm font-extrabold text-ink transition enabled:hover:bg-sand disabled:opacity-50"
                   >
                     Cancel
                   </button>
@@ -688,14 +766,14 @@ function SettingsContent({
           </>
         ) : (
           <>
-            <p className="text-sm text-slate-600">
+            <p className="text-sm font-semibold text-muted">
               There is no active invite link.
             </p>
             <button
               type="button"
               disabled={inviteBusy}
               onClick={() => void handleCreateInvite()}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50 disabled:opacity-50"
+              className="rounded-xl border-[1.5px] border-line-strong bg-white px-3 py-2 text-sm font-extrabold text-ink transition enabled:hover:bg-sand disabled:opacity-50"
             >
               {inviteBusy ? 'Creating…' : 'Create invite link'}
             </button>
@@ -705,51 +783,54 @@ function SettingsContent({
 
       <section
         aria-labelledby="slack-heading"
-        className="space-y-3 rounded-lg border border-slate-200 bg-white p-4"
+        className="space-y-2.5 rounded-[22px] border-[1.5px] border-line bg-white p-4 shadow-[0_2px_0_rgba(30,27,75,0.03)]"
       >
-        <h2 id="slack-heading" className="text-sm font-semibold text-slate-900">
-          Slack
-        </h2>
-        <p className="text-xs text-slate-600">
-          Post match updates to a Slack channel. Connecting a workspace is
-          coming in a later update.
+        <div className="flex items-center justify-between gap-2">
+          <h2
+            id="slack-heading"
+            className="flex items-center gap-2 font-display text-[16px] font-semibold text-ink"
+          >
+            <SlackIcon size={18} />
+            Slack
+          </h2>
+          <span className="rounded-full bg-gold-soft px-2.5 py-1 text-[10.5px] font-extrabold text-gold-ink">
+            Coming soon
+          </span>
+        </div>
+        <p className="text-xs font-semibold text-muted">
+          Post match updates to a Slack channel. Workspace connections are
+          planned for a later update — your in-app notifications already cover
+          confirmations &amp; disputes.
         </p>
-        <button
-          type="button"
-          disabled
-          className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50 disabled:opacity-50"
-        >
-          Connect Slack
-        </button>
       </section>
 
       {isOwner ? (
         <section
           aria-labelledby="danger-heading"
-          className="space-y-5 rounded-lg border border-red-200 bg-white p-4"
+          className="space-y-5 rounded-[22px] border-[1.5px] border-lose-border bg-[#FFF8F8] p-4"
         >
           <h2
             id="danger-heading"
-            className="text-sm font-semibold text-red-700"
+            className="font-display text-[16px] font-semibold text-lose-ink"
           >
             Ownership and deletion
           </h2>
 
           <div className="space-y-3">
-            <h3 className="text-sm font-semibold text-slate-900">
+            <h3 className="text-[13px] font-extrabold text-ink">
               Transfer ownership
             </h3>
-            <p className="text-xs text-slate-600">
+            <p className="text-xs text-muted">
               Ownership can only go to an existing admin. You become an admin
               after the transfer.
             </p>
 
             {admins.length === 0 ? (
-              <p className="text-xs text-slate-600">
+              <p className="text-xs text-muted">
                 Promote a member to admin on the{' '}
                 <Link
                   to={`/groups/${group.id}/members`}
-                  className="underline transition-colors hover:text-slate-900"
+                  className="underline transition-colors hover:text-ink"
                 >
                   members page
                 </Link>{' '}
@@ -760,7 +841,7 @@ function SettingsContent({
                 <div className="space-y-1">
                   <label
                     htmlFor="transfer-target"
-                    className="text-sm text-slate-700"
+                    className="text-xs font-extrabold text-ink"
                   >
                     New owner
                   </label>
@@ -779,7 +860,7 @@ function SettingsContent({
                 <div className="space-y-1">
                   <label
                     htmlFor="transfer-confirm"
-                    className="text-sm text-slate-700"
+                    className="text-xs font-extrabold text-ink"
                   >
                     Type the group name to confirm the transfer.
                   </label>
@@ -788,12 +869,12 @@ function SettingsContent({
                     value={transferConfirm}
                     autoComplete="off"
                     onChange={(event) => setTransferConfirm(event.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    className="w-full rounded-xl border-[1.5px] border-line-strong bg-[#FFFDF8] px-3 py-2.5 text-sm font-bold text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
                   />
                 </div>
 
                 {transferError ? (
-                  <p role="alert" className="text-sm text-red-600">
+                  <p role="alert" className="text-sm text-lose-ink">
                     {transferError}
                   </p>
                 ) : null}
@@ -806,7 +887,7 @@ function SettingsContent({
                     transferConfirm !== group.name
                   }
                   onClick={() => void handleTransfer()}
-                  className="w-full rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-700 transition-colors enabled:hover:bg-red-50 disabled:opacity-50"
+                  className="w-full rounded-xl border-[1.5px] border-lose-border bg-white px-4 py-2 text-sm font-extrabold text-lose-ink transition enabled:hover:bg-lose-pale disabled:opacity-50"
                 >
                   {transferring ? 'Transferring…' : 'Transfer ownership'}
                 </button>
@@ -814,11 +895,11 @@ function SettingsContent({
             )}
           </div>
 
-          <div className="space-y-3 border-t border-slate-100 pt-4">
-            <h3 className="text-sm font-semibold text-slate-900">
+          <div className="space-y-3 border-t border-line pt-4">
+            <h3 className="text-[13px] font-extrabold text-lose-ink">
               Delete group
             </h3>
-            <p className="text-xs text-slate-600">
+            <p className="text-xs text-muted">
               Deleting hides and locks the group and disables its invite link.
               Its match log is kept, and the group is purged after three years
               without valid matches or member sign-ins. This cannot be undone
@@ -828,7 +909,7 @@ function SettingsContent({
             <div className="space-y-1">
               <label
                 htmlFor="delete-confirm"
-                className="text-sm text-slate-700"
+                className="text-xs font-extrabold text-ink"
               >
                 Type the group name to confirm deletion.
               </label>
@@ -837,12 +918,12 @@ function SettingsContent({
                 value={deleteConfirm}
                 autoComplete="off"
                 onChange={(event) => setDeleteConfirm(event.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="w-full rounded-xl border-[1.5px] border-line-strong bg-[#FFFDF8] px-3 py-2.5 text-sm font-bold text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
               />
             </div>
 
             {deleteError ? (
-              <p role="alert" className="text-sm text-red-600">
+              <p role="alert" className="text-sm text-lose-ink">
                 {deleteError}
               </p>
             ) : null}
@@ -851,7 +932,7 @@ function SettingsContent({
               type="button"
               disabled={deleting || deleteConfirm !== group.name}
               onClick={() => void handleDelete()}
-              className="w-full rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition-colors enabled:hover:bg-red-700 disabled:opacity-50"
+              className="w-full rounded-xl bg-lose px-4 py-2 text-sm font-extrabold text-white shadow-[0_3px_0_#9F1239] transition enabled:hover:bg-lose-ink enabled:active:translate-y-0.5 enabled:active:shadow-none disabled:opacity-50"
             >
               {deleting ? 'Deleting…' : 'Delete group'}
             </button>

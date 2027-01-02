@@ -19,6 +19,7 @@ import type {
   CompactEvent,
   CompactParticipant,
   GroupDetail,
+  HeadToHeadSnippet,
   MatchDetail as MatchDetailData,
   MatchEvent,
   MatchParticipant,
@@ -35,9 +36,9 @@ import {
   SPORT_LABELS,
 } from '../components/MatchList'
 import { PullToRefresh } from '../components/PullToRefresh'
-import { RefreshButton } from '../components/RefreshButton'
 import { ResultForm } from '../components/ResultForm'
 import { useMatchStream } from '../hooks/useMatchStream'
+import { Icon, SportIcon } from '../components/icons'
 
 type State =
   | { status: 'loading' }
@@ -161,6 +162,335 @@ function latestJoinTimestamp(match: MatchDetailData): string {
     }
   }
   return latest
+}
+
+function formatEventTime(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+
+  const now = new Date()
+  const sameDay =
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate()
+  const time = date.toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+
+  if (sameDay) return `Today · ${time}`
+
+  const yesterday = new Date(now)
+  yesterday.setDate(now.getDate() - 1)
+  if (
+    date.getFullYear() === yesterday.getFullYear() &&
+    date.getMonth() === yesterday.getMonth() &&
+    date.getDate() === yesterday.getDate()
+  ) {
+    return `Yesterday · ${time}`
+  }
+
+  return `${date.toLocaleDateString([], { month: 'short', day: 'numeric' })} · ${time}`
+}
+
+function YouChip() {
+  return (
+    <span className="inline-flex shrink-0 items-center rounded-full bg-brand px-1.5 py-0.5 text-[9.5px] leading-none font-black text-white">
+      You
+    </span>
+  )
+}
+
+function MatchAvatar({ participant }: { participant: MatchParticipant }) {
+  if (participant.avatar) {
+    return (
+      <img
+        src={participant.avatar}
+        alt=""
+        className="h-[22px] w-[22px] shrink-0 rounded-full border-2 border-white object-cover"
+      />
+    )
+  }
+  return (
+    <span
+      aria-hidden="true"
+      className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-brand-soft text-[9px] font-black text-brand-ink"
+    >
+      {participant.name.slice(0, 1).toUpperCase()}
+    </span>
+  )
+}
+
+function VersusBoxes({
+  match,
+  viewerId,
+}: {
+  match: MatchDetailData
+  viewerId: string | null
+}) {
+  const sides: MatchSide[] = ['A', 'B']
+
+  return (
+    <section aria-label="Participants" className="flex items-center gap-1.5">
+      {sides.map((side, index) => {
+        const isA = side === 'A'
+        const players = match.participants.filter(
+          (participant) => participant.side === side,
+        )
+        const openCount = match.open_slots.filter(
+          (slot) => slot === side,
+        ).length
+
+        return (
+          <div key={side} className="contents">
+            {index === 1 ? (
+              <span className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full bg-ink font-display text-[10px] font-bold text-white">
+                VS
+              </span>
+            ) : null}
+            <div
+              className={`flex min-w-0 flex-1 flex-col gap-1.5 rounded-[14px] border-[1.5px] bg-white p-[9px] ${
+                isA ? 'border-brand-border' : 'border-foos-border'
+              }`}
+            >
+              <div className="flex items-center gap-1.5">
+                <span
+                  className={`flex h-5 w-5 items-center justify-center rounded-md text-[11px] font-black ${
+                    isA
+                      ? 'bg-brand-soft text-brand-ink'
+                      : 'bg-foos-soft text-foos-ink'
+                  }`}
+                >
+                  {side}
+                </span>
+                <h2
+                  className={`text-[11.5px] font-extrabold ${
+                    isA ? 'text-brand-ink' : 'text-foos-ink'
+                  }`}
+                >
+                  Team {side}
+                </h2>
+              </div>
+
+              {players.map((participant) => (
+                <div
+                  key={participant.user_id}
+                  className="flex min-w-0 items-center gap-1.5"
+                >
+                  <MatchAvatar participant={participant} />
+                  <Link
+                    to={`/profile/${participant.user_id}`}
+                    className="flex min-w-0 items-center gap-1 truncate text-[11.5px] font-bold text-ink underline-offset-2 hover:underline"
+                  >
+                    <span className="truncate">{participant.name}</span>
+                  </Link>
+                  {participant.user_id === viewerId ? <YouChip /> : null}
+                </div>
+              ))}
+
+              {Array.from({ length: openCount }).map((_, slotIndex) => (
+                <div
+                  key={`open-${side}-${slotIndex}`}
+                  className={`rounded-[9px] border-[1.5px] border-dashed px-1.5 py-1 text-center text-[10px] font-extrabold ${
+                    isA
+                      ? 'border-brand-border bg-[#F7F6FF] text-brand-ink'
+                      : 'border-foos-border bg-[#FFF9F2] text-foos-ink'
+                  }`}
+                >
+                  + Open spot
+                </div>
+              ))}
+            </div>
+          </div>
+        )
+      })}
+    </section>
+  )
+}
+
+function ScoreboardRows({
+  match,
+  viewerId,
+}: {
+  match: MatchDetailData
+  viewerId: string | null
+}) {
+  const sides: MatchSide[] = ['A', 'B']
+  const final = match.score?.final
+  const winner: MatchSide | null =
+    match.state === 'valid' &&
+    typeof final?.[0] === 'number' &&
+    typeof final?.[1] === 'number' &&
+    final[0] !== final[1]
+      ? final[0] > final[1]
+        ? 'A'
+        : 'B'
+      : null
+
+  return (
+    <div className="overflow-hidden rounded-[14px] border-[1.5px] border-line bg-white">
+      {sides.map((side, index) => {
+        const isA = side === 'A'
+        const players = match.participants.filter(
+          (participant) => participant.side === side,
+        )
+        const isWinner = winner === side
+        const hasYou =
+          viewerId !== null &&
+          players.some((participant) => participant.user_id === viewerId)
+        const openCount = match.open_slots.filter(
+          (slot) => slot === side,
+        ).length
+        const score = final?.[index]
+
+        return (
+          <div
+            key={side}
+            className={`flex items-center justify-between gap-2 px-2.5 py-2 ${
+              index > 0 ? 'border-t border-line' : ''
+            } ${isWinner ? 'bg-win-soft' : hasYou ? 'bg-[#FBFAFF]' : 'bg-white'}`}
+          >
+            <div className="flex min-w-0 flex-1 items-center gap-1.5">
+              <span
+                className={`flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[7px] text-[11px] font-black ${
+                  isWinner
+                    ? 'bg-win text-white'
+                    : isA
+                      ? 'bg-brand-soft text-brand-ink'
+                      : 'bg-foos-soft text-foos-ink'
+                }`}
+              >
+                {side}
+              </span>
+              <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                <div className="flex min-w-0 items-center gap-1 truncate text-[12.5px] font-bold text-ink">
+                  {players.length === 0 ? (
+                    <span className="font-bold text-faint">No players yet</span>
+                  ) : (
+                    players.map((participant, playerIndex) => (
+                      <span
+                        key={participant.user_id}
+                        className="inline-flex min-w-0 items-center gap-1"
+                      >
+                        {playerIndex > 0 ? <span>&amp;</span> : null}
+                        <Link
+                          to={`/profile/${participant.user_id}`}
+                          className="truncate underline-offset-2 hover:underline"
+                        >
+                          {participant.name}
+                        </Link>
+                      </span>
+                    ))
+                  )}
+                </div>
+                {hasYou ? <YouChip /> : null}
+                {openCount > 0 ? (
+                  <span className="shrink-0 rounded-full bg-foos-soft px-1.5 py-0.5 text-[10.5px] font-extrabold text-foos-ink">
+                    +{openCount} open
+                  </span>
+                ) : null}
+              </div>
+            </div>
+
+            {typeof score === 'number' ? (
+              <div className="flex shrink-0 items-center gap-1.5">
+                {isWinner ? (
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gold-soft text-gold-deep">
+                    <Icon name="trophySolid" size={14} />
+                  </span>
+                ) : null}
+                <span
+                  className={`text-right font-display leading-none font-bold tabular-nums ${
+                    isWinner
+                      ? 'text-[23px] text-win-ink'
+                      : winner
+                        ? 'text-[19px] text-muted'
+                        : 'text-[21px] text-ink'
+                  }`}
+                >
+                  {score}
+                </span>
+              </div>
+            ) : null}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function GamesBreakdown({
+  games,
+  highlight,
+}: {
+  games: number[][]
+  highlight: boolean
+}) {
+  if (games.length === 0) return null
+  return (
+    <ol aria-label="Games" className="flex gap-1.5">
+      {games.map((game, index) => {
+        const wonA = (game[0] ?? 0) > (game[1] ?? 0)
+        return (
+          <li
+            key={index}
+            className="flex-1 rounded-[11px] bg-sand px-1 py-1.5 text-center"
+          >
+            <span className="block text-[9.5px] font-extrabold text-muted">
+              Game {index + 1}
+            </span>
+            <span className="mt-0.5 block font-display text-[15px] leading-none font-bold text-ink">
+              <span
+                className={
+                  highlight ? (wonA ? 'text-win-ink' : 'text-faint') : ''
+                }
+              >
+                {game[0]}
+              </span>
+              –
+              <span
+                className={
+                  highlight ? (!wonA ? 'text-win-ink' : 'text-faint') : ''
+                }
+              >
+                {game[1]}
+              </span>
+            </span>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+function HeadToHeadCard({ snippet }: { snippet: HeadToHeadSnippet }) {
+  const opponent = [...snippet.opponents].sort(
+    (a, b) => b.meetings - a.meetings,
+  )[0]
+  if (!opponent) return null
+  const record =
+    opponent.wins === opponent.losses
+      ? `tied ${opponent.wins}–${opponent.losses}`
+      : opponent.wins > opponent.losses
+        ? `you lead ${opponent.wins}–${opponent.losses}`
+        : `you trail ${opponent.wins}–${opponent.losses}`
+  return (
+    <div className="flex items-start gap-2.5 rounded-2xl border-[1.5px] border-gold-border bg-[#FFFBEB] px-3 py-2.5">
+      <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[11px] bg-white text-gold-deep">
+        <Icon name="sword" size={18} />
+      </span>
+      <div className="min-w-0 flex-1 space-y-0.5">
+        <p className="text-[12.5px] font-black text-ink">
+          Rivalry with {opponent.name}: {record}
+        </p>
+        <p className="text-[11px] font-bold text-muted">
+          {opponent.meetings} {opponent.meetings === 1 ? 'meeting' : 'meetings'}{' '}
+          · {SPORT_LABELS[snippet.sport]} {FORMAT_LABELS[snippet.format]} ·
+          private to you
+        </p>
+      </div>
+    </div>
+  )
 }
 
 export function MatchDetail() {
@@ -358,7 +688,7 @@ function MatchDetailView({ id }: { id: string }) {
   if (state.status === 'loading') {
     return (
       <main className="mx-auto max-w-md px-4 py-8">
-        <p role="status" className="text-sm text-slate-500">
+        <p role="status" className="text-sm font-semibold text-muted">
           Loading the match…
         </p>
       </main>
@@ -368,7 +698,10 @@ function MatchDetailView({ id }: { id: string }) {
   if (state.status === 'error') {
     return (
       <main className="mx-auto flex max-w-md flex-col items-start gap-3 px-4 py-8">
-        <p role="alert" className="text-sm text-red-600">
+        <p
+          role="alert"
+          className="w-full rounded-2xl border border-lose-border bg-lose-pale px-4 py-3 text-sm font-bold text-lose-ink"
+        >
           {state.message}
         </p>
         <button
@@ -377,7 +710,7 @@ function MatchDetailView({ id }: { id: string }) {
             setState({ status: 'loading' })
             void refreshFull()
           }}
-          className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors enabled:hover:bg-slate-800 disabled:opacity-50"
+          className="rounded-xl bg-brand px-4 py-2 text-sm font-extrabold text-white shadow-[0_3px_0_#3730A3] transition enabled:hover:bg-brand-dark disabled:opacity-50"
         >
           Try again
         </button>
@@ -585,35 +918,74 @@ function MatchDetailView({ id }: { id: string }) {
     }
   }
 
+  const liveConnected =
+    stream.status === 'connected' && isLiveMatchState(match.state)
+  const eventDots: Record<string, string> = {
+    created: 'bg-brand',
+    joined: 'bg-tt',
+    submitted: 'bg-gold-deep',
+    confirmed: 'bg-win',
+    disputed: 'bg-lose',
+    resolved: 'bg-brand',
+    edited: 'bg-violet-brand',
+    auto_validated: 'bg-win',
+    expired: 'bg-faint',
+  }
+
+  const viewerSide = viewer?.side ?? null
+  const finalScore = match.score?.final
+  const winnerSide: MatchSide | null =
+    match.state === 'valid' &&
+    typeof finalScore?.[0] === 'number' &&
+    typeof finalScore?.[1] === 'number' &&
+    finalScore[0] !== finalScore[1]
+      ? finalScore[0] > finalScore[1]
+        ? 'A'
+        : 'B'
+      : null
+  const openSlotCount = match.open_slots.length
+  const canJoinOpenMatch =
+    match.state === 'open' && !isParticipant && joinableSides.length > 0
+  const requiredSeconds = match.sport === 'foosball' ? 60 : 120
+
   return (
-    <main className="mx-auto max-w-md px-4 py-6">
+    <main className="mx-auto max-w-md px-4 py-3">
       <PullToRefresh onRefresh={handlePullRefresh} disabled={refreshing}>
-        <div className="space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-            <div className="flex flex-wrap items-center gap-4">
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2.5">
               <Link
                 to={`/groups/${match.group_id}`}
-                className="text-slate-600 underline transition-colors hover:text-slate-900"
+                className="inline-flex items-center gap-1 text-xs font-extrabold text-brand-ink"
               >
-                Back to group
+                <Icon name="arrowLeft" size={14} />
+                Group
               </Link>
+              <span
+                aria-hidden="true"
+                className="h-1 w-1 rounded-full bg-line-strong"
+              />
               <Link
                 to="/matches"
-                className="text-slate-600 underline transition-colors hover:text-slate-900"
+                className="text-xs font-extrabold text-muted transition-colors hover:text-ink"
               >
                 Your matches
               </Link>
             </div>
-            <RefreshButton
-              onClick={() => void handlePullRefresh()}
-              loading={refreshing}
-            />
+            <div className="flex items-center gap-2">
+              {liveConnected ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-win-soft px-2.5 py-1 text-[10.5px] leading-none font-extrabold text-win-ink">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-win" />
+                  Live
+                </span>
+              ) : null}
+            </div>
           </div>
 
           {stream.status === 'reconnecting' ? (
             <p
               role="status"
-              className="rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600"
+              className="rounded-xl bg-neutral-soft px-3 py-2 text-xs font-bold text-muted"
             >
               Reconnecting live updates…
             </p>
@@ -622,136 +994,117 @@ function MatchDetailView({ id }: { id: string }) {
           {stream.status === 'paused' ? (
             <div
               role="alert"
-              className="flex items-center justify-between gap-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900"
+              className="flex items-center justify-between gap-3 rounded-xl border border-gold-border bg-gold-soft px-3 py-2 text-xs font-bold text-gold-ink"
             >
               <span>Live updates paused.</span>
               <button
                 type="button"
                 onClick={stream.retry}
-                className="rounded-lg border border-amber-300 px-2 py-1 font-medium text-amber-900 transition-colors enabled:hover:bg-amber-100"
+                className="rounded-xl border border-gold-border bg-white px-2 py-1 font-extrabold text-gold-ink transition enabled:hover:bg-gold-soft"
               >
                 Retry
               </button>
             </div>
           ) : null}
 
-          <header className="space-y-2">
-            <div className="flex items-start justify-between gap-3">
-              <h1 className="text-xl font-semibold tracking-tight">
-                {SPORT_LABELS[match.sport]} · {FORMAT_LABELS[match.format]}
-              </h1>
-              <div className="flex shrink-0 items-center gap-1.5">
-                {match.friendly ? <FriendlyBadge /> : null}
+          <header className="space-y-1.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <span
+                  className={`flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-xl ${
+                    match.sport === 'foosball'
+                      ? 'bg-foos-soft text-foos-strong'
+                      : 'bg-tt-soft text-tt-strong'
+                  }`}
+                >
+                  <SportIcon sport={match.sport} size={24} />
+                </span>
+                <h1 className="font-display text-[20px] leading-[1.1] font-bold tracking-tight whitespace-nowrap text-ink">
+                  {SPORT_LABELS[match.sport]} · {FORMAT_LABELS[match.format]}
+                </h1>
+              </div>
+              <div className="flex shrink-0 items-center justify-end gap-1.5">
                 <MatchStateBadge state={match.state} />
               </div>
             </div>
-            <p className="text-sm text-slate-600">
-              Best of {match.best_of}
-              {group ? ` · ${group.name}` : ''}
-            </p>
+            <div className="flex flex-wrap items-center gap-2 pl-[47px]">
+              <p className="text-[11.5px] font-bold text-muted">
+                Best of {match.best_of}
+                {group ? ` · ${group.name}` : ''}
+              </p>
+              {match.friendly ? <FriendlyBadge /> : null}
+            </div>
           </header>
 
-          {match.score ? (
-            <section
-              aria-labelledby="score-heading"
-              className="space-y-2 rounded-lg border border-slate-200 bg-white p-4"
-            >
-              <h2
-                id="score-heading"
-                className="text-sm font-semibold text-slate-900"
-              >
-                Score
-              </h2>
-              <p className="text-2xl font-semibold tabular-nums text-slate-900">
-                {match.score.final[0]}–{match.score.final[1]}
-              </p>
-              {match.score.games && match.score.games.length > 0 ? (
-                <ol className="space-y-1 text-sm text-slate-600">
-                  {match.score.games.map((game, index) => (
-                    <li key={index}>
-                      Game {index + 1}: {game[0]}–{game[1]}
-                    </li>
-                  ))}
-                </ol>
-              ) : null}
-            </section>
+          {match.state === 'pending' && match.score ? (
+            <div className="flex items-center gap-1.5 rounded-[11px] border-[1.5px] border-gold-border bg-[#FFFBEB] px-2.5 py-2">
+              <Icon name="clock" size={14} className="shrink-0 text-gold-ink" />
+              <span className="text-[11.5px] font-extrabold text-gold-ink">
+                Submitted score · auto-validates in 24h if undisputed
+              </span>
+            </div>
           ) : null}
 
-          <section aria-label="Participants" className="grid grid-cols-2 gap-3">
-            {sides.map((side) => {
-              const players = match.participants.filter(
-                (participant) => participant.side === side,
-              )
-              const openCount = match.open_slots.filter(
-                (slot) => slot === side,
-              ).length
+          {match.state === 'open' ||
+          (match.state === 'expired' && !match.score) ? (
+            <VersusBoxes match={match} viewerId={me?.id ?? null} />
+          ) : null}
 
-              return (
-                <div
-                  key={side}
-                  className="space-y-2 rounded-lg border border-slate-200 bg-white p-3"
-                >
-                  <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    Team {side}
-                  </h2>
-                  <ul className="space-y-2">
-                    {players.map((participant) => (
-                      <li key={participant.user_id} className="text-sm">
-                        <Link
-                          to={`/profile/${participant.user_id}`}
-                          className="text-slate-900 underline-offset-2 hover:underline"
-                        >
-                          {participant.name}
-                        </Link>
-                      </li>
-                    ))}
-                    {Array.from({ length: openCount }).map((_, index) => (
-                      <li
-                        key={`open-${side}-${index}`}
-                        className="rounded-lg border border-dashed border-slate-300 px-2 py-1 text-xs text-slate-500"
-                      >
-                        Open slot
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )
-            })}
-          </section>
+          {match.state !== 'valid' && match.score ? (
+            <ScoreboardRows match={match} viewerId={me?.id ?? null} />
+          ) : null}
 
-          {match.state === 'open' &&
-          !isParticipant &&
-          joinableSides.length > 0 ? (
+          {match.state !== 'valid' &&
+          match.score?.games &&
+          match.score.games.length > 0 ? (
+            <GamesBreakdown games={match.score.games} highlight={false} />
+          ) : null}
+
+          {canJoinOpenMatch ? (
             <section
               aria-labelledby="join-match-heading"
-              className="space-y-3 rounded-lg border border-slate-200 bg-white p-4"
+              className="space-y-3 rounded-[18px] border-2 border-brand-border bg-[#FCFBFF] p-4"
             >
               <div className="space-y-1">
                 <h2
                   id="join-match-heading"
-                  className="text-sm font-semibold text-slate-900"
+                  aria-label="Join this match"
+                  className="font-display text-[18px] font-semibold text-ink"
                 >
-                  Join this match
+                  Fancy a game?
                 </h2>
-                <p className="text-xs text-slate-500">
-                  Pick an open team to join.
+                <p className="text-xs font-semibold text-muted">
+                  Pick a side to join — joining is instant acceptance.
                 </p>
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2.5">
                 {joinableSides.map((side) => (
                   <button
                     key={side}
                     type="button"
                     disabled={joiningSide !== null}
                     onClick={() => void handleJoin(side)}
-                    className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white transition-colors enabled:hover:bg-slate-800 disabled:opacity-50"
+                    className={`h-11 flex-1 rounded-xl px-3 text-[13.5px] font-extrabold text-white transition disabled:opacity-50 ${
+                      side === 'A'
+                        ? 'bg-brand shadow-[0_3px_0_#3730A3] enabled:hover:bg-brand-dark'
+                        : 'bg-coral shadow-[0_3px_0_#C83716] enabled:hover:bg-coral-dark'
+                    } enabled:active:translate-y-0.5 enabled:active:shadow-none`}
                   >
                     {joiningSide === side ? 'Joining…' : `Join Team ${side}`}
                   </button>
                 ))}
               </div>
+              {match.friendly ? (
+                <p className="text-[10.5px] font-bold text-muted">
+                  Friendly match · counts for XP &amp; streaks, not group
+                  ratings
+                </p>
+              ) : null}
               {joinError ? (
-                <p role="alert" className="text-sm text-red-600">
+                <p
+                  role="alert"
+                  className="rounded-xl border border-lose-border bg-lose-pale px-3 py-2 text-sm font-bold text-lose-ink"
+                >
                   {joinError}
                 </p>
               ) : null}
@@ -768,27 +1121,28 @@ function MatchDetailView({ id }: { id: string }) {
             />
           ) : null}
 
-          {match.state === 'open' && !isFull ? (
+          {match.state === 'open' && !isFull && isParticipant ? (
             <section
               aria-labelledby="waiting-heading"
-              className="space-y-2 rounded-lg border border-slate-200 bg-white p-4"
+              className="space-y-1.5 rounded-2xl border-[1.5px] border-gold-border bg-[#FFFBEB] px-3.5 py-3"
             >
               <h2
                 id="waiting-heading"
-                className="text-sm font-semibold text-slate-900"
+                className="flex items-center gap-1.5 font-display text-[15px] font-semibold text-gold-ink"
               >
-                Waiting for players
+                <Icon name="clock" size={15} className="shrink-0" />
+                Waiting for {openSlotCount} more{' '}
+                {openSlotCount === 1 ? 'player' : 'players'}
               </h2>
-              <p className="text-sm text-slate-600">
-                {isParticipant
-                  ? 'A result can be submitted once every slot is filled.'
-                  : 'This match is waiting for players to fill the open slots.'}
+              <p className="text-[11.5px] font-bold text-muted">
+                A result can be submitted once every slot is filled (and{' '}
+                {requiredSeconds}s after the last player joins).
               </p>
             </section>
           ) : null}
 
           {match.state === 'open' && isFull && !isParticipant ? (
-            <p className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600">
+            <p className="rounded-2xl border-[1.5px] border-line bg-white px-4 py-3 text-sm font-semibold text-muted">
               This match is full.
             </p>
           ) : null}
@@ -796,23 +1150,31 @@ function MatchDetailView({ id }: { id: string }) {
           {match.state === 'pending' ? (
             <section
               aria-labelledby="pending-heading"
-              className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-4"
+              className="space-y-3 rounded-[18px] border-[1.5px] border-gold-border bg-[#FFFDF5] p-4"
             >
               <div className="space-y-1">
+                <p className="text-[11px] font-extrabold tracking-wide text-gold-ink uppercase">
+                  Pending verification
+                </p>
                 <h2
                   id="pending-heading"
-                  className="text-sm font-semibold text-amber-900"
+                  className="font-display text-[17px] font-semibold text-gold-ink"
                 >
-                  Pending verification
+                  {match.score
+                    ? `Does ${match.score.final[0]}–${match.score.final[1]} look right?`
+                    : 'Does the score look right?'}
                 </h2>
-                <p className="text-sm text-amber-900">
+                <p className="text-xs font-semibold text-muted">
                   Result submitted. An opposing player can confirm or dispute
                   it; it auto-validates after 24 hours if undisputed.
                 </p>
               </div>
 
               {actionError ? (
-                <p role="alert" className="text-sm text-red-600">
+                <p
+                  role="alert"
+                  className="rounded-xl border border-lose-border bg-lose-pale px-3 py-2 text-sm font-bold text-lose-ink"
+                >
                   {actionError}
                 </p>
               ) : null}
@@ -825,8 +1187,9 @@ function MatchDetailView({ id }: { id: string }) {
                         type="button"
                         disabled={acting !== null}
                         onClick={() => setConfirming(true)}
-                        className="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-medium text-white transition-colors enabled:hover:bg-emerald-800 disabled:opacity-50"
+                        className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-win px-3 text-sm font-extrabold text-white shadow-[0_3px_0_#065F46] transition enabled:hover:bg-win-ink enabled:active:translate-y-0.5 enabled:active:shadow-none disabled:opacity-50"
                       >
+                        <Icon name="check" size={16} />
                         Confirm result
                       </button>
                       <button
@@ -836,14 +1199,14 @@ function MatchDetailView({ id }: { id: string }) {
                           setDisputeOpen(true)
                           setConfirming(false)
                         }}
-                        className="rounded-lg border border-red-300 bg-white px-3 py-2 text-sm font-medium text-red-700 transition-colors enabled:hover:bg-red-50 disabled:opacity-50"
+                        className="h-11 flex-1 rounded-xl border-[1.5px] border-lose-border bg-white px-3 text-sm font-extrabold text-lose-ink transition enabled:hover:bg-lose-pale disabled:opacity-50"
                       >
                         Dispute result
                       </button>
                     </div>
                   ) : (
-                    <div className="space-y-2 rounded-lg bg-white p-3">
-                      <p className="text-sm text-slate-900">
+                    <div className="space-y-2 rounded-xl border border-line bg-white p-3">
+                      <p className="text-sm font-semibold text-ink">
                         Confirm this result? Confirmed results are final and
                         can&apos;t be edited later.
                       </p>
@@ -852,7 +1215,7 @@ function MatchDetailView({ id }: { id: string }) {
                           type="button"
                           disabled={acting !== null}
                           onClick={() => void handleConfirm()}
-                          className="rounded-lg bg-emerald-700 px-3 py-1.5 text-sm font-medium text-white transition-colors enabled:hover:bg-emerald-800 disabled:opacity-50"
+                          className="rounded-xl bg-win px-3 py-2 text-sm font-extrabold text-white shadow-[0_2px_0_#065F46] transition enabled:hover:bg-win-ink disabled:opacity-50"
                         >
                           {acting === 'confirm'
                             ? 'Confirming…'
@@ -862,7 +1225,7 @@ function MatchDetailView({ id }: { id: string }) {
                           type="button"
                           disabled={acting !== null}
                           onClick={() => setConfirming(false)}
-                          className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50 disabled:opacity-50"
+                          className="rounded-xl border-[1.5px] border-line-strong bg-white px-3 py-2 text-sm font-extrabold text-ink transition enabled:hover:bg-sand disabled:opacity-50"
                         >
                           Cancel
                         </button>
@@ -871,10 +1234,10 @@ function MatchDetailView({ id }: { id: string }) {
                   )}
 
                   {disputeOpen ? (
-                    <div className="space-y-2 rounded-lg bg-white p-3">
+                    <div className="space-y-2 rounded-xl border border-lose-border bg-white p-3">
                       <label
                         htmlFor="dispute-reason"
-                        className="block text-sm font-medium text-slate-900"
+                        className="block text-xs font-extrabold text-ink"
                       >
                         Reason (optional)
                       </label>
@@ -887,9 +1250,9 @@ function MatchDetailView({ id }: { id: string }) {
                         onChange={(event) =>
                           setDisputeReason(event.target.value)
                         }
-                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                        className="w-full rounded-xl border-[1.5px] border-line-strong bg-[#FFFDF8] px-3 py-2 text-sm font-semibold text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
                       />
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs font-bold text-muted">
                         {disputeReason.length}/500
                       </p>
                       <div className="flex flex-wrap gap-2">
@@ -897,7 +1260,7 @@ function MatchDetailView({ id }: { id: string }) {
                           type="button"
                           disabled={acting !== null}
                           onClick={() => void handleDispute()}
-                          className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-medium text-white transition-colors enabled:hover:bg-red-700 disabled:opacity-50"
+                          className="rounded-xl bg-lose px-3 py-2 text-sm font-extrabold text-white shadow-[0_2px_0_#9F1239] transition enabled:hover:bg-lose-ink disabled:opacity-50"
                         >
                           {acting === 'dispute'
                             ? 'Submitting…'
@@ -910,16 +1273,24 @@ function MatchDetailView({ id }: { id: string }) {
                             setDisputeOpen(false)
                             setDisputeReason('')
                           }}
-                          className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50 disabled:opacity-50"
+                          className="rounded-xl border-[1.5px] border-line-strong bg-white px-3 py-2 text-sm font-extrabold text-ink transition enabled:hover:bg-sand disabled:opacity-50"
                         >
                           Cancel
                         </button>
                       </div>
                     </div>
                   ) : null}
+                  <p className="flex items-center justify-center gap-1 text-[10.5px] font-extrabold text-gold-ink">
+                    <Icon
+                      name="sparkles"
+                      size={12}
+                      className="text-gold-deep"
+                    />
+                    Explicit confirmation earns +2 XP
+                  </p>
                 </div>
               ) : isParticipant ? (
-                <p className="text-sm text-amber-900">
+                <p className="text-sm font-semibold text-gold-ink">
                   Waiting for an opposing player to confirm or dispute the
                   result.
                 </p>
@@ -930,126 +1301,205 @@ function MatchDetailView({ id }: { id: string }) {
           {match.state === 'disputed' ? (
             <section
               aria-labelledby="disputed-heading"
-              className="space-y-3 rounded-lg border border-red-200 bg-red-50 p-4"
+              className="space-y-2.5 rounded-[18px] border-[1.5px] border-lose-border bg-[#FFF6F6] p-4"
             >
-              <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2">
                 <h2
                   id="disputed-heading"
-                  className="text-sm font-semibold text-red-800"
+                  className="flex items-center gap-1.5 font-display text-[16px] font-semibold text-lose-ink"
                 >
-                  Disputed
+                  <Icon name="flag" size={15} />
+                  Disputed result
                 </h2>
-                {match.open_dispute ? (
-                  <>
-                    <p className="text-sm text-red-800">
-                      {match.open_dispute.reason
-                        ? match.open_dispute.reason
-                        : 'No reason was given.'}
-                    </p>
-                    <p className="text-xs text-red-700">
-                      Opened by{' '}
-                      {participantName(
-                        match.participants,
-                        match.open_dispute.opened_by,
-                      )}{' '}
-                      ·{' '}
-                      <time dateTime={match.open_dispute.created_at}>
-                        {new Date(
-                          match.open_dispute.created_at,
-                        ).toLocaleString()}
-                      </time>
-                    </p>
-                  </>
-                ) : (
-                  <p className="text-sm text-red-800">
-                    A player disputed this result.
-                  </p>
-                )}
+                <span className="text-[10.5px] font-extrabold text-lose-ink">
+                  Auto-validation off
+                </span>
               </div>
 
+              {match.open_dispute ? (
+                <>
+                  <p className="rounded-xl border-l-4 border-lose bg-white px-3 py-2.5 text-[12.5px] leading-snug font-bold text-ink">
+                    {match.open_dispute.reason
+                      ? match.open_dispute.reason
+                      : 'No reason was given.'}
+                  </p>
+                  <p className="text-[11px] font-bold text-muted">
+                    Opened by{' '}
+                    {participantName(
+                      match.participants,
+                      match.open_dispute.opened_by,
+                    )}{' '}
+                    ·{' '}
+                    <time dateTime={match.open_dispute.created_at}>
+                      {formatEventTime(match.open_dispute.created_at)}
+                    </time>
+                  </p>
+                </>
+              ) : (
+                <p className="text-sm font-semibold text-lose-ink">
+                  A player disputed this result.
+                </p>
+              )}
+
               {actionError ? (
-                <p role="alert" className="text-sm text-red-600">
+                <p
+                  role="alert"
+                  className="rounded-xl border border-lose-border bg-white px-3 py-2 text-sm font-bold text-lose-ink"
+                >
                   {actionError}
                 </p>
               ) : null}
 
-              {match.can_resolve ? (
-                <div className="space-y-3">
-                  {resolveConfirm ? (
-                    <div className="space-y-2 rounded-lg bg-white p-3">
-                      <p className="text-sm text-slate-900">
-                        {resolveConfirm === 'valid'
-                          ? 'Resolve this dispute as valid? Valid results are final and can’t be changed later.'
-                          : 'Void this result? Voided results are final and won’t count for ratings or XP.'}
-                      </p>
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          disabled={acting !== null}
-                          onClick={() => void handleResolve(resolveConfirm)}
-                          className="rounded-lg bg-slate-900 px-3 py-1.5 text-sm font-medium text-white transition-colors enabled:hover:bg-slate-800 disabled:opacity-50"
-                        >
-                          {acting === 'resolve'
-                            ? 'Resolving…'
-                            : resolveConfirm === 'valid'
-                              ? 'Yes, resolve as valid'
-                              : 'Yes, void result'}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={acting !== null}
-                          onClick={() => setResolveConfirm(null)}
-                          className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50 disabled:opacity-50"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        disabled={acting !== null}
-                        onClick={() => setResolveConfirm('valid')}
-                        className="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-medium text-white transition-colors enabled:hover:bg-emerald-800 disabled:opacity-50"
-                      >
-                        Resolve valid
-                      </button>
-                      <button
-                        type="button"
-                        disabled={acting !== null}
-                        onClick={() => setResolveConfirm('voided')}
-                        className="rounded-lg border border-red-300 bg-white px-3 py-2 text-sm font-medium text-red-700 transition-colors enabled:hover:bg-red-50 disabled:opacity-50"
-                      >
-                        Resolve voided
-                      </button>
-                    </div>
-                  )}
+              {!match.can_resolve ? (
+                <p className="rounded-xl bg-lose-soft px-2.5 py-2 text-[11.5px] font-extrabold text-lose-ink">
+                  Waiting for a group admin to resolve. Ratings &amp; XP
+                  aren&apos;t affected while disputed.
+                </p>
+              ) : null}
+            </section>
+          ) : null}
+
+          {match.state === 'disputed' && match.can_resolve ? (
+            <section
+              aria-labelledby="resolve-dispute-heading"
+              className="space-y-3 rounded-[18px] border-[1.5px] border-line bg-white p-4 shadow-[0_2px_0_rgba(30,27,75,0.03)]"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h2
+                  id="resolve-dispute-heading"
+                  className="font-display text-[18px] font-semibold text-ink"
+                >
+                  Resolve dispute
+                </h2>
+                <span className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2.5 py-1 text-[10.5px] leading-none font-extrabold text-brand-ink">
+                  <Icon name="shield" size={11} />
+                  Admin
+                </span>
+              </div>
+              <p className="flex items-start gap-1.5 rounded-xl bg-brand-soft px-2.5 py-2 text-[11px] font-extrabold text-brand-ink">
+                <Icon
+                  name="checkCircle"
+                  size={13}
+                  className="mt-0.5 shrink-0"
+                />
+                You can resolve this because you didn&apos;t play in it.
+              </p>
+
+              {resolveConfirm ? (
+                <div className="space-y-2 rounded-xl border border-line bg-sand p-3">
+                  <p className="text-sm font-semibold text-ink">
+                    {resolveConfirm === 'valid'
+                      ? 'Resolve this dispute as valid? Valid results are final and can’t be changed later.'
+                      : 'Void this result? Voided results are final and won’t count for ratings or XP.'}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={acting !== null}
+                      onClick={() => void handleResolve(resolveConfirm)}
+                      className="rounded-xl bg-brand px-3 py-2 text-sm font-extrabold text-white shadow-[0_2px_0_#3730A3] transition enabled:hover:bg-brand-dark disabled:opacity-50"
+                    >
+                      {acting === 'resolve'
+                        ? 'Resolving…'
+                        : resolveConfirm === 'valid'
+                          ? 'Yes, resolve as valid'
+                          : 'Yes, void result'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={acting !== null}
+                      onClick={() => setResolveConfirm(null)}
+                      className="rounded-xl border-[1.5px] border-line-strong bg-white px-3 py-2 text-sm font-extrabold text-ink transition enabled:hover:bg-sand disabled:opacity-50"
+                    >
+                      Cancel
+                    </button>
+                  </div>
                 </div>
               ) : (
-                <p className="text-sm text-red-800">
-                  Waiting for a group admin to resolve this dispute.
-                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={acting !== null}
+                    onClick={() => setResolveConfirm('valid')}
+                    className="h-[42px] flex-1 rounded-xl bg-win px-3 text-[12.5px] font-extrabold text-white shadow-[0_3px_0_#065F46] transition enabled:hover:bg-win-ink enabled:active:translate-y-0.5 enabled:active:shadow-none disabled:opacity-50"
+                  >
+                    Resolve valid
+                  </button>
+                  <button
+                    type="button"
+                    disabled={acting !== null}
+                    onClick={() => setResolveConfirm('voided')}
+                    className="h-[42px] flex-1 rounded-xl border-[1.5px] border-lose-border bg-white px-3 text-[12.5px] font-extrabold text-lose-ink transition enabled:hover:bg-lose-pale disabled:opacity-50"
+                  >
+                    Resolve voided
+                  </button>
+                </div>
               )}
+              <p className="text-[11px] leading-snug font-bold text-muted">
+                <b>Valid</b> agrees the score (counts for rating &amp; XP) ·{' '}
+                <b>Voided</b> discards it (never counts). Both are permanent.
+              </p>
             </section>
           ) : null}
 
           {match.state === 'valid' ? (
-            <p className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800">
-              This result is final and agreed.
-            </p>
+            <section
+              aria-labelledby="valid-result-heading"
+              className="overflow-hidden rounded-[22px] border-2 border-win-border bg-white"
+            >
+              <div className="flex items-center justify-between gap-2 bg-win px-3.5 py-3">
+                <div className="flex min-w-0 items-center gap-2">
+                  <Icon
+                    name="trophySolid"
+                    size={22}
+                    className="shrink-0 text-gold"
+                  />
+                  <h2
+                    id="valid-result-heading"
+                    className="font-display text-[20px] leading-tight font-bold text-white"
+                  >
+                    {winnerSide ? `Team ${winnerSide} won!` : 'Match validated'}
+                  </h2>
+                </div>
+                {viewerSide ? (
+                  <span className="shrink-0 rounded-full bg-white px-2.5 py-1 text-xs font-black text-win-ink">
+                    {viewerSide === winnerSide ? 'You won' : 'You lost'}
+                  </span>
+                ) : null}
+              </div>
+              <div className="space-y-2.5 p-3">
+                <ScoreboardRows match={match} viewerId={me?.id ?? null} />
+                {match.score?.games && match.score.games.length > 0 ? (
+                  <GamesBreakdown games={match.score.games} highlight />
+                ) : null}
+                <div className="flex items-center justify-between gap-2 px-0.5">
+                  <span className="flex items-center gap-1 text-[11px] font-extrabold text-muted">
+                    <Icon name="lock" size={12} />
+                    Agreed &amp; final · rated
+                  </span>
+                  <span className="sr-only">
+                    This result is final and agreed.
+                  </span>
+                </div>
+              </div>
+            </section>
           ) : null}
 
           {match.state === 'voided' ? (
-            <p className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600">
+            <p className="rounded-[18px] border-[1.5px] border-line bg-neutral-soft px-4 py-3 text-sm font-semibold text-muted">
               This result was voided and doesn’t count for ratings or XP.
             </p>
           ) : null}
 
           {match.state === 'expired' ? (
-            <p className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600">
+            <p className="rounded-[18px] border-[1.5px] border-line bg-neutral-soft px-4 py-3 text-sm font-semibold text-muted">
               This match expired before a result was submitted.
             </p>
+          ) : null}
+
+          {match.head_to_head &&
+          (match.state === 'pending' || match.state === 'valid') ? (
+            <HeadToHeadCard snippet={match.head_to_head} />
           ) : null}
 
           {match.can_edit &&
@@ -1064,45 +1514,59 @@ function MatchDetailView({ id }: { id: string }) {
               <button
                 type="button"
                 onClick={() => setEditing(true)}
-                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50"
+                className="inline-flex items-center gap-1.5 rounded-xl border-[1.5px] border-line-strong bg-white px-4 py-2 text-sm font-extrabold text-ink shadow-[0_2px_0_#EAE2D3] transition enabled:hover:bg-sand"
               >
+                <Icon name="edit" size={15} />
                 Edit result
               </button>
             )
           ) : null}
 
-          {match.state === 'open' ? <InvitePanel matchID={match.id} /> : null}
+          {match.state === 'open' && !isFull ? (
+            <InvitePanel matchID={match.id} compact={canJoinOpenMatch} />
+          ) : null}
 
-          <section
-            aria-labelledby="timeline-heading"
-            className="space-y-3 rounded-lg border border-slate-200 bg-white p-4"
-          >
-            <h2
-              id="timeline-heading"
-              className="text-sm font-semibold text-slate-900"
+          {!canJoinOpenMatch ? (
+            <section
+              aria-labelledby="timeline-heading"
+              className="space-y-2.5 rounded-[18px] border-[1.5px] border-line bg-white p-[13px] shadow-[0_2px_0_rgba(30,27,75,0.03)]"
             >
-              Timeline
-            </h2>
-            {match.events.length === 0 ? (
-              <p className="text-sm text-slate-500">No activity yet.</p>
-            ) : (
-              <ol className="space-y-3">
-                {match.events.map((event) => (
-                  <li key={event.id} className="space-y-0.5">
-                    <p className="text-sm text-slate-900">
-                      {eventSummary(event, match)}
-                    </p>
-                    <time
-                      dateTime={event.created_at}
-                      className="text-xs text-slate-500"
-                    >
-                      {new Date(event.created_at).toLocaleString()}
-                    </time>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </section>
+              <h2
+                id="timeline-heading"
+                className="font-display text-[15px] font-semibold text-ink"
+              >
+                Timeline
+              </h2>
+              {match.events.length === 0 ? (
+                <p className="text-sm font-semibold text-muted">
+                  No activity yet.
+                </p>
+              ) : (
+                <ol className="space-y-2.5">
+                  {[...match.events].reverse().map((event) => (
+                    <li key={event.id} className="flex items-start gap-2.5">
+                      <span className="flex w-3 shrink-0 justify-center">
+                        <span
+                          className={`mt-1 h-[9px] w-[9px] rounded-full ${eventDots[event.type] ?? 'bg-brand'}`}
+                        />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs leading-tight font-bold text-ink">
+                          {eventSummary(event, match)}
+                        </p>
+                        <time
+                          dateTime={event.created_at}
+                          className="mt-0.5 block text-[10px] font-bold text-faint"
+                        >
+                          {formatEventTime(event.created_at)}
+                        </time>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+          ) : null}
         </div>
       </PullToRefresh>
     </main>

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router'
 import type { AppNotification } from '../api/types'
 import { PullToRefresh } from '../components/PullToRefresh'
 import { RefreshButton } from '../components/RefreshButton'
+import { Icon } from '../components/icons'
 import { useNotifications } from '../notifications/NotificationsContext'
 
 function relativeTime(iso: string): string {
@@ -102,6 +103,28 @@ function notificationCopy(notification: AppNotification): {
   }
 }
 
+function notificationStyle(type: AppNotification['type']): {
+  icon: string
+  tile: string
+} {
+  switch (type) {
+    case 'result_submitted':
+      return { icon: 'clock', tile: 'bg-gold-soft text-gold-ink' }
+    case 'result_confirmed':
+      return { icon: 'checkCircle', tile: 'bg-win-soft text-win-ink' }
+    case 'result_voided':
+      return { icon: 'x', tile: 'bg-neutral-soft text-neutral-ink' }
+    case 'match_disputed':
+      return { icon: 'flag', tile: 'bg-lose-soft text-lose-ink' }
+    case 'match_reminder':
+      return { icon: 'bell', tile: 'bg-brand-soft text-brand-ink' }
+    case 'achievement_unlocked':
+      return { icon: 'trophy', tile: 'bg-gold-soft text-gold-ink' }
+    default:
+      return { icon: 'bell', tile: 'bg-brand-soft text-brand-ink' }
+  }
+}
+
 export function NotificationsPage() {
   const navigate = useNavigate()
   const { notifications, loaded, loading, error, refresh, markRead } =
@@ -163,27 +186,38 @@ export function NotificationsPage() {
       <PullToRefresh onRefresh={refresh}>
         <div className="space-y-5">
           <div className="flex items-center justify-between gap-3">
-            <h1 className="text-xl font-semibold tracking-tight">
-              Notifications
-            </h1>
+            <div>
+              <h1 className="font-display text-[26px] leading-tight font-bold tracking-tight text-ink">
+                Notifications
+              </h1>
+              <p className="text-xs font-semibold text-muted">
+                Result confirmations, disputes and milestones.
+              </p>
+            </div>
             <RefreshButton onClick={() => void refresh()} disabled={loading} />
           </div>
 
           {actionError ? (
-            <p role="alert" className="text-sm text-red-600">
+            <p
+              role="alert"
+              className="rounded-xl border border-lose-border bg-lose-pale px-3 py-2 text-sm font-bold text-lose-ink"
+            >
               {actionError}
             </p>
           ) : null}
 
           {error ? (
             <div className="space-y-2">
-              <p role="alert" className="text-sm text-red-600">
+              <p
+                role="alert"
+                className="rounded-xl border border-lose-border bg-lose-pale px-3 py-2 text-sm font-bold text-lose-ink"
+              >
                 {error}
               </p>
               <button
                 type="button"
                 onClick={() => void refresh()}
-                className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50"
+                className="rounded-xl border-[1.5px] border-line-strong bg-white px-3 py-1.5 text-sm font-extrabold text-ink shadow-[0_2px_0_#EAE2D3] transition enabled:hover:bg-sand"
               >
                 Try again
               </button>
@@ -191,12 +225,22 @@ export function NotificationsPage() {
           ) : null}
 
           {!loaded || (loading && notifications.length === 0) ? (
-            <p role="status" className="text-sm text-slate-500">
+            <p role="status" className="text-sm font-semibold text-muted">
               Loading notifications…
             </p>
           ) : notifications.length === 0 ? (
             error ? null : (
-              <p className="text-sm text-slate-500">No notifications yet.</p>
+              <div className="space-y-2 rounded-[22px] border-[1.5px] border-dashed border-line-strong bg-white px-4 py-8 text-center">
+                <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-soft text-brand-ink">
+                  <Icon name="bell" size={24} />
+                </span>
+                <p className="font-display text-[17px] font-semibold text-ink">
+                  No notifications yet.
+                </p>
+                <p className="text-xs font-semibold text-muted">
+                  Match updates and unlocked badges will land here.
+                </p>
+              </div>
             )
           ) : (
             <>
@@ -204,44 +248,50 @@ export function NotificationsPage() {
                 {notifications.map((notification) => {
                   const copy = notificationCopy(notification)
                   const unread = notification.read_at === null
+                  const style = notificationStyle(notification.type)
                   return (
                     <li
                       key={notification.id}
-                      className={`flex items-start gap-2 rounded-lg border px-3 py-3 ${
+                      className={`flex items-start gap-2.5 rounded-2xl border-[1.5px] px-3 py-3 transition ${
                         unread
-                          ? 'border-slate-300 bg-white'
-                          : 'border-slate-200 bg-slate-50'
+                          ? 'border-brand-border bg-[#FCFBFF] shadow-[0_2px_0_rgba(30,27,75,0.03)]'
+                          : 'border-line bg-sand/60'
                       }`}
                     >
                       <button
                         type="button"
                         disabled={busyId === notification.id}
                         onClick={() => void handleOpen(notification)}
-                        className="flex min-w-0 flex-1 items-start gap-2 text-left"
+                        className="flex min-w-0 flex-1 items-start gap-2.5 text-left"
                       >
                         <span
-                          aria-hidden="true"
-                          className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
-                            unread ? 'bg-sky-600' : 'bg-transparent'
-                          }`}
-                        />
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${style.tile}`}
+                        >
+                          <Icon name={style.icon} size={17} />
+                        </span>
                         <span className="min-w-0 flex-1 space-y-0.5">
                           {unread ? (
                             <span className="sr-only">Unread: </span>
                           ) : null}
                           <span
-                            className={`block text-sm ${
+                            className={`flex items-center gap-1.5 text-sm ${
                               unread
-                                ? 'font-semibold text-slate-900'
-                                : 'text-slate-700'
+                                ? 'font-extrabold text-ink'
+                                : 'font-bold text-ink/80'
                             }`}
                           >
                             {copy.title}
+                            {unread ? (
+                              <span
+                                aria-hidden="true"
+                                className="h-1.5 w-1.5 rounded-full bg-brand"
+                              />
+                            ) : null}
                           </span>
-                          <span className="block text-sm text-slate-600">
+                          <span className="block text-xs leading-relaxed font-semibold text-muted">
                             {copy.body}
                           </span>
-                          <span className="block text-xs text-slate-500">
+                          <span className="block text-[10.5px] font-bold text-faint">
                             <time dateTime={notification.created_at}>
                               {relativeTime(notification.created_at)}
                             </time>
@@ -253,7 +303,7 @@ export function NotificationsPage() {
                           type="button"
                           disabled={busyId === notification.id}
                           onClick={() => void handleMarkRead(notification)}
-                          className="shrink-0 rounded-lg border border-slate-300 px-2 py-1 text-xs font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50 disabled:opacity-50"
+                          className="shrink-0 rounded-xl border-[1.5px] border-line-strong bg-white px-2 py-1 text-[11px] font-extrabold text-ink shadow-[0_1px_0_#EAE2D3] transition enabled:hover:bg-sand disabled:opacity-50"
                         >
                           Mark read
                         </button>
@@ -263,7 +313,7 @@ export function NotificationsPage() {
                 })}
               </ul>
               {notifications.length >= 100 ? (
-                <p className="text-xs text-slate-500">
+                <p className="text-center text-xs font-semibold text-muted">
                   Showing the 100 most recent.
                 </p>
               ) : null}
