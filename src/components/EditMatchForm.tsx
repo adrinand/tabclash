@@ -58,16 +58,16 @@ export function EditMatchForm({ match, onSave, onCancel }: EditMatchFormProps) {
   return (
     <section
       aria-labelledby="edit-match-heading"
-      className="space-y-4 rounded-lg border border-slate-200 bg-white p-4"
+      className="space-y-4 rounded-[20px] border-[1.5px] border-line bg-white p-4 shadow-[0_2px_0_rgba(30,27,75,0.03)]"
     >
       <div className="space-y-1">
         <h2
           id="edit-match-heading"
-          className="text-sm font-semibold text-slate-900"
+          className="font-display text-lg font-semibold text-ink"
         >
           Edit result
         </h2>
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-muted">
           Participants never change. Finalizing as valid or voided is
           irreversible.
         </p>
@@ -82,7 +82,10 @@ export function EditMatchForm({ match, onSave, onCancel }: EditMatchFormProps) {
       />
 
       <div className="space-y-1">
-        <label htmlFor="edit-match-state" className="text-sm text-slate-700">
+        <label
+          htmlFor="edit-match-state"
+          className="text-xs font-extrabold text-ink"
+        >
           State
         </label>
         <select
@@ -94,7 +97,7 @@ export function EditMatchForm({ match, onSave, onCancel }: EditMatchFormProps) {
               event.target.value as '' | 'pending' | 'valid' | 'voided',
             )
           }
-          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+          className="w-full rounded-xl border-[1.5px] border-line-strong bg-[#FFFDF8] px-3 py-2 text-sm font-bold text-ink"
         >
           <option value="">Keep current state</option>
           {match.state === 'pending' ? (
@@ -106,7 +109,10 @@ export function EditMatchForm({ match, onSave, onCancel }: EditMatchFormProps) {
       </div>
 
       {error ? (
-        <p role="alert" className="text-sm text-red-600">
+        <p
+          role="alert"
+          className="rounded-xl border border-lose-border bg-lose-pale px-3 py-2 text-sm font-bold text-lose-ink"
+        >
           {error}
         </p>
       ) : null}
@@ -116,7 +122,7 @@ export function EditMatchForm({ match, onSave, onCancel }: EditMatchFormProps) {
           type="button"
           disabled={!canSave}
           onClick={() => void handleSave()}
-          className="flex-1 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors enabled:hover:bg-slate-800 disabled:opacity-50"
+          className="h-11 flex-1 rounded-xl bg-brand px-4 text-sm font-extrabold text-white shadow-[0_3px_0_#3730A3] transition enabled:hover:bg-brand-dark enabled:active:translate-y-0.5 enabled:active:shadow-none disabled:opacity-50"
         >
           {saving ? 'Saving…' : 'Save changes'}
         </button>
@@ -124,7 +130,7 @@ export function EditMatchForm({ match, onSave, onCancel }: EditMatchFormProps) {
           type="button"
           disabled={saving}
           onClick={onCancel}
-          className="flex-1 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50 disabled:opacity-50"
+          className="h-11 flex-1 rounded-xl border-[1.5px] border-line-strong bg-white px-4 text-sm font-extrabold text-ink shadow-[0_2px_0_#EAE2D3] transition enabled:hover:bg-sand disabled:opacity-50"
         >
           Cancel
         </button>

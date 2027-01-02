@@ -14,7 +14,7 @@ export function RefreshButton({
       type="button"
       disabled={disabled || loading}
       onClick={onClick}
-      className="hidden rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50 disabled:opacity-50 lg:inline-flex"
+      className="hidden h-8 shrink-0 items-center gap-1.5 rounded-xl border-[1.5px] border-line-strong bg-white px-2.5 text-xs font-extrabold text-ink shadow-[0_2px_0_#EAE2D3] transition enabled:hover:bg-sand disabled:opacity-50 lg:inline-flex"
     >
       {loading ? 'Refreshing…' : label}
     </button>

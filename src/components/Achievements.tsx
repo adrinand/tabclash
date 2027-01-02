@@ -78,37 +78,39 @@ export function AchievementBadge({
 
   return (
     <li
-      className={`space-y-2 rounded-lg border px-3 py-3 ${
+      className={`space-y-2.5 rounded-2xl border-[1.5px] px-3.5 py-3 ${
         locked
-          ? 'border-slate-200 bg-slate-50 text-slate-500'
-          : 'border-slate-200 bg-white'
+          ? 'border-line bg-sand/70 text-muted'
+          : 'border-gold-border bg-[#FFFDF4] shadow-[0_2px_0_rgba(30,27,75,0.03)]'
       }`}
     >
       <div className="flex items-start gap-3">
         <span
-          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
+          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-[13px] ${
             locked
-              ? 'bg-slate-200 text-slate-500'
-              : 'bg-amber-50 text-amber-700'
+              ? 'bg-line text-faint'
+              : 'bg-gold-soft text-gold-ink shadow-[inset_0_-2px_0_rgba(30,27,75,0.08)]'
           }`}
         >
           <AchievementIcon icon={achievement.icon} />
         </span>
         <div className="min-w-0 space-y-0.5">
           <p
-            className={`text-sm font-medium ${
-              locked ? 'text-slate-600' : 'text-slate-900'
+            className={`text-sm font-bold ${
+              locked ? 'text-muted' : 'text-ink'
             }`}
           >
             {achievement.name}
           </p>
-          <p className="text-xs text-slate-500">{achievement.description}</p>
+          <p className="text-xs font-semibold text-muted">
+            {achievement.description}
+          </p>
         </div>
       </div>
 
       {locked ? (
         <div className="space-y-1">
-          <div className="flex items-center justify-between text-xs text-slate-500">
+          <div className="flex items-center justify-between text-[11px] font-extrabold text-muted">
             <span>In progress</span>
             <span className="tabular-nums">
               {progress} / {achievement.threshold}
@@ -120,10 +122,10 @@ export function AchievementBadge({
             aria-valuemin={0}
             aria-valuemax={achievement.threshold}
             aria-valuenow={progress}
-            className="h-1.5 overflow-hidden rounded-full bg-slate-200"
+            className="h-2 overflow-hidden rounded-full bg-line"
           >
             <div
-              className="h-full rounded-full bg-slate-500"
+              className="h-full rounded-full bg-gradient-to-r from-violet-brand to-brand"
               style={{
                 width: `${achievement.threshold > 0 ? (progress / achievement.threshold) * 100 : 0}%`,
               }}
@@ -131,7 +133,7 @@ export function AchievementBadge({
           </div>
         </div>
       ) : achievement.unlocked_at ? (
-        <p className="text-xs text-emerald-700">
+        <p className="text-xs font-extrabold text-win-ink">
           Unlocked{' '}
           <time dateTime={achievement.unlocked_at}>
             {new Date(achievement.unlocked_at).toLocaleDateString()}
@@ -149,12 +151,14 @@ export function AchievementUnlockRow({
 }) {
   return (
     <li className="flex items-start gap-3">
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-50 text-amber-700">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gold-soft text-gold-ink">
         <AchievementIcon icon={achievement.icon} className="h-4 w-4" />
       </span>
       <div className="min-w-0">
-        <p className="text-sm font-medium text-slate-900">{achievement.name}</p>
-        <p className="text-xs text-slate-500">{achievement.description}</p>
+        <p className="text-sm font-bold text-ink">{achievement.name}</p>
+        <p className="text-xs font-semibold text-muted">
+          {achievement.description}
+        </p>
       </div>
     </li>
   )

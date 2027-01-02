@@ -140,7 +140,7 @@ export function PullToRefresh({
           <span
             role={refreshing ? 'status' : undefined}
             aria-label={refreshing ? 'Refreshing' : undefined}
-            className={`inline-block h-5 w-5 rounded-full border-2 border-slate-300 border-t-slate-700 ${
+            className={`inline-block h-5 w-5 rounded-full border-2 border-line-strong border-t-brand ${
               refreshing || pull >= THRESHOLD ? 'animate-spin' : ''
             }`}
           />

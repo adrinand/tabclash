@@ -1,7 +1,15 @@
 import { useMemo } from 'react'
 import { renderSVG } from 'uqr'
 
-export function QrCode({ value, label }: { value: string; label: string }) {
+export function QrCode({
+  value,
+  label,
+  size = 104,
+}: {
+  value: string
+  label: string
+  size?: number
+}) {
   const svg = useMemo(
     () =>
       renderSVG(value, {
@@ -9,7 +17,7 @@ export function QrCode({ value, label }: { value: string; label: string }) {
         border: 2,
         pixelSize: 8,
         whiteColor: '#ffffff',
-        blackColor: '#0f172a',
+        blackColor: '#1E1B4B',
       }),
     [value],
   )
@@ -20,8 +28,14 @@ export function QrCode({ value, label }: { value: string; label: string }) {
   )
 
   return (
-    <div className="inline-block rounded-lg border border-slate-200 bg-white p-2">
-      <img src={dataUrl} alt={label} className="h-36 w-36" />
+    <div className="inline-block shrink-0 rounded-xl border-[1.5px] border-line bg-white p-1.5">
+      <img
+        src={dataUrl}
+        alt={label}
+        width={size}
+        height={size}
+        style={{ width: size, height: size }}
+      />
     </div>
   )
 }

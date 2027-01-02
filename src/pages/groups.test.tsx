@@ -141,9 +141,13 @@ describe('group onboarding', () => {
         },
       },
     })
+    expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute(
+      'href',
+      '/groups/group-2/settings',
+    )
     expect(
-      screen.getByRole('link', { name: 'Manage invite link' }),
-    ).toHaveAttribute('href', '/groups/group-2/settings')
+      screen.queryByRole('link', { name: 'Manage invite link' }),
+    ).not.toBeInTheDocument()
   })
 
   it('lets a user with existing groups create another group', async () => {
@@ -343,7 +347,7 @@ describe('invite links', () => {
 })
 
 describe('group page', () => {
-  it('shows the invite link to members and lets them leave', async () => {
+  it('does not show the invite link on the group page and lets members leave', async () => {
     const user = userEvent.setup()
     const group = groupDetail({
       role: 'member',
@@ -380,9 +384,8 @@ describe('group page', () => {
     expect(
       screen.queryByRole('link', { name: 'Settings' }),
     ).not.toBeInTheDocument()
-    expect(screen.getByLabelText('Invite link URL')).toHaveValue(
-      `${window.location.origin}/join/tok-1`,
-    )
+    expect(screen.queryByLabelText('Invite link URL')).not.toBeInTheDocument()
+    expect(screen.queryByText('/join/tok-1')).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Leave group' }))
     await user.click(screen.getByRole('button', { name: 'Leave group' }))
@@ -401,7 +404,7 @@ describe('group page', () => {
     ).toBeInTheDocument()
   })
 
-  it('shows admin navigation and a manage link when there is no invite', async () => {
+  it('shows admin navigation without an invite link on the matches page', async () => {
     mockFetch((url) => {
       if (url === '/api/me') return json(baseMe)
       if (url === '/api/groups/group-1') {
@@ -422,8 +425,9 @@ describe('group page', () => {
       await screen.findByRole('link', { name: 'Settings' }),
     ).toHaveAttribute('href', '/groups/group-1/settings')
     expect(
-      screen.getByRole('link', { name: 'Manage invite link' }),
-    ).toBeInTheDocument()
+      screen.queryByRole('link', { name: 'Manage invite link' }),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Invite link URL')).not.toBeInTheDocument()
     expect(
       screen.queryByRole('button', { name: 'Leave group' }),
     ).not.toBeInTheDocument()

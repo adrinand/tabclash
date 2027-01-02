@@ -6,6 +6,7 @@ import type { GroupDetail, GroupRole } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { GroupMatchesFeed } from '../components/GroupMatchesFeed'
 import { GroupSubNav } from '../components/GroupSubNav'
+import { Icon, SportIcon } from '../components/icons'
 
 const ROLE_LABELS: Record<GroupRole, string> = {
   owner: 'Owner',
@@ -13,10 +14,17 @@ const ROLE_LABELS: Record<GroupRole, string> = {
   member: 'Member',
 }
 
+function monogram(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean)
+  if (words.length === 0) return '?'
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase()
+  return `${words[0][0]}${words.at(-1)?.[0] ?? ''}`.toUpperCase()
+}
+
 const ROLE_CLASSES: Record<GroupRole, string> = {
-  owner: 'bg-amber-50 text-amber-800',
-  admin: 'bg-sky-50 text-sky-800',
-  member: 'bg-slate-100 text-slate-700',
+  owner: 'bg-gold-soft text-gold-ink border-gold-border',
+  admin: 'bg-brand-soft text-brand-ink border-brand-border',
+  member: 'bg-neutral-soft text-neutral-ink border-line',
 }
 
 type State =
@@ -24,22 +32,11 @@ type State =
   | { status: 'loaded'; group: GroupDetail }
   | { status: 'error'; message: string }
 
-function inviteLink(token: string): string {
-  return `${window.location.origin}/join/${token}`
-}
-
-function canManage(role: GroupRole): boolean {
-  return role === 'owner' || role === 'admin'
-}
-
 export function GroupPage() {
   const { id = '' } = useParams()
   const { me, refresh } = useAuth()
   const navigate = useNavigate()
   const [state, setState] = useState<State>({ status: 'loading' })
-  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>(
-    'idle',
-  )
   const [confirmLeave, setConfirmLeave] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const [leaveError, setLeaveError] = useState<string | null>(null)
@@ -81,7 +78,7 @@ export function GroupPage() {
   if (state.status === 'loading') {
     return (
       <main className="mx-auto max-w-md px-4 py-8">
-        <p role="status" className="text-sm text-slate-500">
+        <p role="status" className="text-sm font-bold text-muted">
           Loading the group…
         </p>
       </main>
@@ -91,12 +88,12 @@ export function GroupPage() {
   if (state.status === 'error') {
     return (
       <main className="mx-auto flex max-w-md flex-col items-start gap-3 px-4 py-8">
-        <p role="alert" className="text-sm text-red-600">
+        <p role="alert" className="text-sm font-bold text-lose-ink">
           {state.message}
         </p>
         <Link
           to="/groups"
-          className="text-sm underline transition-colors hover:text-slate-900"
+          className="text-sm font-bold text-brand-ink underline transition-colors hover:text-brand-dark"
         >
           Back to your groups
         </Link>
@@ -105,19 +102,6 @@ export function GroupPage() {
   }
 
   const { group } = state
-  const manage = canManage(group.role)
-  const invite = group.invite ? inviteLink(group.invite.token) : null
-
-  async function handleCopy() {
-    if (!invite) return
-
-    try {
-      await navigator.clipboard.writeText(invite)
-      setCopyState('copied')
-    } catch {
-      setCopyState('failed')
-    }
-  }
 
   async function handleLeave() {
     if (!me) return
@@ -145,132 +129,106 @@ export function GroupPage() {
   }
 
   return (
-    <main className="mx-auto max-w-md space-y-6 px-4 py-6">
-      <div>
-        <Link
-          to="/groups"
-          className="text-sm text-slate-600 underline transition-colors hover:text-slate-900"
-        >
-          Back to groups
-        </Link>
-      </div>
-
-      <header className="space-y-2">
-        <div className="flex items-start justify-between gap-3">
-          <h1 className="text-xl font-semibold tracking-tight">{group.name}</h1>
-          <span
-            className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${ROLE_CLASSES[group.role]}`}
+    <main className="mx-auto max-w-md space-y-5 px-4 py-6">
+      <header className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <Link
+            to="/groups"
+            className="inline-flex items-center gap-1 text-xs font-extrabold text-brand-ink"
           >
+            <Icon name="arrowLeft" size={13} />
+            Back to groups
+          </Link>
+          <span
+            className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[10.5px] font-extrabold ${ROLE_CLASSES[group.role]}`}
+          >
+            <Icon
+              name={
+                group.role === 'owner'
+                  ? 'star'
+                  : group.role === 'admin'
+                    ? 'shield'
+                    : 'user'
+              }
+              size={10}
+            />
             {ROLE_LABELS[group.role]}
           </span>
         </div>
-        {group.description ? (
-          <p className="text-sm text-slate-600">{group.description}</p>
-        ) : null}
+        <div className="flex items-center gap-3">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[15px] bg-foos-soft font-display text-lg font-bold text-foos-ink">
+            {monogram(group.name)}
+          </span>
+          <div className="min-w-0">
+            <h1 className="truncate font-display text-[23px] leading-tight font-bold tracking-tight text-ink">
+              {group.name}
+            </h1>
+            {group.description ? (
+              <p className="truncate text-xs font-semibold text-muted">
+                {group.description}
+              </p>
+            ) : null}
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {group.settings.sports.foosball.enabled ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-foos-soft px-2.5 py-1 text-[10.5px] font-extrabold text-foos-ink">
+              <SportIcon sport="foosball" size={12} />
+              Foosball
+            </span>
+          ) : null}
+          {group.settings.sports.table_tennis.enabled ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-tt-soft px-2.5 py-1 text-[10.5px] font-extrabold text-tt-ink">
+              <SportIcon sport="table_tennis" size={12} />
+              Table tennis
+              {typeof group.settings.sports.table_tennis.best_of === 'number'
+                ? ` · BO${group.settings.sports.table_tennis.best_of}`
+                : ''}
+            </span>
+          ) : null}
+        </div>
       </header>
 
       <GroupSubNav groupID={group.id} role={group.role} />
 
-      <section
-        aria-labelledby="invite-heading"
-        className="space-y-3 rounded-lg border border-slate-200 bg-white p-4"
-      >
-        <h2
-          id="invite-heading"
-          className="text-sm font-semibold text-slate-900"
-        >
-          Invite link
-        </h2>
-
-        {invite ? (
-          <>
-            <p className="text-xs text-slate-500">
-              Anyone signed in who opens this link joins the group as a member.
-            </p>
-            <input
-              readOnly
-              aria-label="Invite link URL"
-              value={invite}
-              onFocus={(event) => event.currentTarget.select()}
-              className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-700"
-            />
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => void handleCopy()}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50"
-              >
-                Copy link
-              </button>
-              {copyState === 'copied' ? (
-                <span role="status" className="text-xs text-emerald-700">
-                  Copied
-                </span>
-              ) : null}
-              {copyState === 'failed' ? (
-                <span className="text-xs text-slate-500">
-                  Copy failed — select the link above.
-                </span>
-              ) : null}
-            </div>
-          </>
-        ) : manage ? (
-          <>
-            <p className="text-sm text-slate-600">
-              This group has no active invite link.
-            </p>
-            <Link
-              to={`/groups/${group.id}/settings`}
-              className="inline-block rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 transition-colors hover:border-slate-400 hover:bg-slate-50"
-            >
-              Manage invite link
-            </Link>
-          </>
-        ) : (
-          <p className="text-sm text-slate-600">
-            Ask an admin for an invite link to share this group.
-          </p>
-        )}
-      </section>
-
       <GroupMatchesFeed key={group.id} group={group} />
 
       {group.role === 'owner' ? (
-        <p className="text-xs text-slate-500">
+        <p className="text-xs font-bold text-muted">
           You own this group. Transfer ownership from the settings page before
           leaving.
         </p>
       ) : (
         <section
           aria-labelledby="leave-heading"
-          className="space-y-3 rounded-lg border border-slate-200 bg-white p-4"
+          className="space-y-3 rounded-2xl border-[1.5px] border-line bg-white p-4 shadow-[0_2px_0_rgba(30,27,75,0.03)]"
         >
           <h2
             id="leave-heading"
-            className="text-sm font-semibold text-slate-900"
+            className="font-display text-[15px] font-bold text-ink"
           >
             Leave group
           </h2>
-          <p className="text-xs text-slate-600">
+          <p className="text-xs font-bold text-muted">
             Your matches and rating are kept, and rejoining with an invite link
             restores your place on the leaderboard.
           </p>
 
           {leaveError ? (
-            <p role="alert" className="text-sm text-red-600">
+            <p role="alert" className="text-sm font-bold text-lose-ink">
               {leaveError}
             </p>
           ) : null}
 
           {confirmLeave ? (
             <div className="space-y-3">
-              <p className="text-sm text-slate-900">Leave {group.name}?</p>
+              <p className="text-sm font-bold text-ink">Leave {group.name}?</p>
               <div className="flex gap-3">
                 <button
                   type="button"
                   disabled={leaving}
                   onClick={() => void handleLeave()}
-                  className="flex-1 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition-colors enabled:hover:bg-red-700 disabled:opacity-50"
+                  className="flex-1 rounded-xl bg-lose px-4 py-2 text-sm font-extrabold text-white shadow-[0_3px_0_#9F1239] transition enabled:hover:bg-lose-ink disabled:opacity-50"
                 >
                   {leaving ? 'Leaving…' : 'Leave group'}
                 </button>
@@ -278,7 +236,7 @@ export function GroupPage() {
                   type="button"
                   disabled={leaving}
                   onClick={() => setConfirmLeave(false)}
-                  className="flex-1 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50 disabled:opacity-50"
+                  className="flex-1 rounded-xl border-[1.5px] border-line-strong bg-white px-4 py-2 text-sm font-extrabold text-ink transition enabled:hover:bg-sand disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -288,7 +246,7 @@ export function GroupPage() {
             <button
               type="button"
               onClick={() => setConfirmLeave(true)}
-              className="rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-700 transition-colors enabled:hover:bg-red-50"
+              className="rounded-xl border-[1.5px] border-lose-border bg-white px-4 py-2 text-sm font-extrabold text-lose-ink transition enabled:hover:bg-lose-soft"
             >
               Leave group
             </button>

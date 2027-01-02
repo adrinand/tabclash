@@ -24,6 +24,7 @@ import { useAuth } from '../auth/AuthContext'
 import { rememberTimezoneChoice } from '../auth/preferences'
 import { clearRedirect } from '../auth/redirect'
 import { AchievementBadge } from '../components/Achievements'
+import { GoogleIcon, Icon, SlackIcon } from '../components/icons'
 import { useWeeklyRecap } from '../notifications/WeeklyRecapContext'
 
 interface ProfileLocationState {
@@ -75,26 +76,26 @@ function supportedTimezones(current: string): string[] {
 
 function XPRecentList({ recent }: { recent: XPGain[] }) {
   if (recent.length === 0) {
-    return <p className="text-sm text-slate-500">No XP gains yet.</p>
+    return <p className="text-sm text-muted">No XP gains yet.</p>
   }
   return (
-    <ul className="divide-y divide-slate-100">
+    <ul className="divide-y divide-line">
       {recent.map((gain, index) => (
         <li
           key={`${gain.source_type}/${gain.source_key}/${gain.created_at}/${index}`}
-          className="flex items-center justify-between gap-3 py-2 text-sm"
+          className="flex items-center justify-between gap-3 py-2.5 text-sm"
         >
           <div className="min-w-0">
-            <p className="truncate text-slate-900">
+            <p className="truncate font-bold text-ink">
               {XP_SOURCE_LABELS[gain.source_type] ?? gain.source_type}
             </p>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-muted">
               <time dateTime={gain.created_at}>
                 {new Date(gain.created_at).toLocaleString()}
               </time>
             </p>
           </div>
-          <span className="shrink-0 font-semibold tabular-nums text-emerald-700">
+          <span className="shrink-0 rounded-full bg-win-soft px-2 py-0.5 font-display text-[13px] font-bold tabular-nums text-win-ink">
             +{gain.amount}
           </span>
         </li>
@@ -193,9 +194,10 @@ function Profile({ userId }: { userId?: string }) {
   }, [isSelf, refresh, targetId])
 
   useEffect(() => {
-    if (location.hash === '#achievements' && state.status === 'loaded') {
-      document.getElementById('achievements')?.scrollIntoView?.()
-    }
+    if (state.status !== 'loaded') return
+    const targetId = location.hash.replace(/^#/, '')
+    if (!targetId) return
+    document.getElementById(targetId)?.scrollIntoView?.()
   }, [location.hash, state.status])
 
   if (!me) {
@@ -305,20 +307,21 @@ function Profile({ userId }: { userId?: string }) {
   const profile = state.status === 'loaded' ? state.profile : null
 
   return (
-    <main className="mx-auto max-w-md space-y-6 px-4 py-6">
+    <main className="mx-auto max-w-md space-y-4 px-4 py-6">
       <div className="flex items-center justify-between gap-3">
         <Link
-          to={isSelf ? '/groups' : '/matches'}
-          className="text-sm text-slate-600 underline transition-colors hover:text-slate-900"
+          to={isSelf ? '/' : '/matches'}
+          className="inline-flex items-center gap-1 text-xs font-extrabold text-brand-ink"
         >
-          {isSelf ? 'Back to groups' : 'Back to matches'}
+          <Icon name="arrowLeft" size={13} />
+          {isSelf ? 'Back to home' : 'Back to matches'}
         </Link>
         {isSelf ? (
           <button
             type="button"
             disabled={signingOut}
             onClick={() => void handleSignOut()}
-            className="text-sm text-slate-600 transition-colors enabled:hover:text-slate-900 disabled:opacity-50"
+            className="rounded-xl border-[1.5px] border-line-strong bg-white px-2.5 py-1 text-[11px] font-extrabold text-muted transition enabled:hover:bg-sand enabled:hover:text-ink disabled:opacity-50"
           >
             {signingOut ? 'Signing out…' : 'Sign out'}
           </button>
@@ -326,7 +329,10 @@ function Profile({ userId }: { userId?: string }) {
       </div>
 
       {signOutError ? (
-        <p role="alert" className="text-sm text-red-600">
+        <p
+          role="alert"
+          className="rounded-xl border border-lose-border bg-lose-pale px-3 py-2 text-sm font-bold text-lose-ink"
+        >
           {signOutError}
         </p>
       ) : null}
@@ -334,45 +340,54 @@ function Profile({ userId }: { userId?: string }) {
       {notice ? (
         <p
           role="status"
-          className="rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700"
+          className="rounded-xl border border-win-border bg-win-soft px-3 py-2 text-sm font-bold text-win-ink"
         >
           {notice}
         </p>
       ) : null}
 
       {state.status === 'loading' ? (
-        <p role="status" className="text-sm text-slate-500">
+        <p role="status" className="text-sm font-semibold text-muted">
           Loading profile…
         </p>
       ) : state.status === 'error' ? (
-        <p role="alert" className="text-sm text-red-600">
+        <p
+          role="alert"
+          className="rounded-2xl border border-lose-border bg-lose-pale px-4 py-3 text-sm font-bold text-lose-ink"
+        >
           {state.message}
         </p>
       ) : profile ? (
         <>
-          <header className="flex items-center gap-4">
+          <header className="flex items-center gap-4 rounded-[24px] border-[1.5px] border-brand-border bg-gradient-to-br from-brand-soft to-[#FFF8EE] p-4 shadow-[0_2px_0_rgba(30,27,75,0.03)]">
             {profile.avatar ? (
               <img
                 src={profile.avatar}
                 alt=""
-                className="h-16 w-16 rounded-full object-cover"
+                className="h-[68px] w-[68px] rounded-[20px] border-2 border-white object-cover shadow-sm"
               />
             ) : (
               <div
                 aria-hidden="true"
-                className="flex h-16 w-16 items-center justify-center rounded-full bg-slate-200 text-xl font-semibold text-slate-700"
+                className="flex h-[68px] w-[68px] items-center justify-center rounded-[20px] bg-brand font-display text-[22px] font-bold text-white shadow-[inset_0_-3px_0_rgba(30,27,75,0.15)]"
               >
                 {initials(profile.name)}
               </div>
             )}
-            <div className="min-w-0">
-              <h1 className="truncate text-xl font-semibold tracking-tight">
+            <div className="min-w-0 flex-1">
+              <h1 className="truncate font-display text-[24px] leading-tight font-bold tracking-tight text-ink">
                 {profile.name}
               </h1>
               {isSelf ? (
-                <p className="truncate text-sm text-slate-500">
+                <p className="truncate text-xs font-semibold text-muted">
                   {me.email ?? 'No email on file'}
                 </p>
+              ) : null}
+              {isSelf && xp ? (
+                <span className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-gold-border bg-white px-2.5 py-0.5 text-[10.5px] font-extrabold text-gold-ink">
+                  <Icon name="boltSolid" size={11} />
+                  Level {xp.level} · {xp.total} XP
+                </span>
               ) : null}
             </div>
           </header>
@@ -381,11 +396,11 @@ function Profile({ userId }: { userId?: string }) {
             <>
               <section
                 aria-labelledby="identities-heading"
-                className="space-y-3 rounded-lg border border-slate-200 bg-white p-4"
+                className="space-y-3 rounded-[22px] border-[1.5px] border-line bg-white p-4 shadow-[0_2px_0_rgba(30,27,75,0.03)]"
               >
                 <h2
                   id="identities-heading"
-                  className="text-sm font-semibold text-slate-900"
+                  className="font-display text-[16px] font-semibold text-ink"
                 >
                   Linked sign-in providers
                 </h2>
@@ -393,18 +408,26 @@ function Profile({ userId }: { userId?: string }) {
                   {me.identities.map((identity) => (
                     <li
                       key={identity.provider}
-                      className="flex items-center justify-between text-sm"
+                      className="flex items-center justify-between rounded-xl border border-line bg-[#FFFDF8] px-3 py-2 text-sm"
                     >
-                      <span>{PROVIDER_LABELS[identity.provider]}</span>
-                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
+                      <span className="flex items-center gap-2 font-bold text-ink">
+                        {identity.provider === 'google' ? (
+                          <GoogleIcon size={17} />
+                        ) : (
+                          <SlackIcon size={17} />
+                        )}
+                        {PROVIDER_LABELS[identity.provider]}
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-win-soft px-2 py-0.5 text-[10.5px] font-extrabold text-win-ink">
+                        <Icon name="check" size={11} />
                         Linked
                       </span>
                     </li>
                   ))}
                 </ul>
                 {unlinkedProviders.length > 0 ? (
-                  <div className="space-y-2 border-t border-slate-100 pt-3">
-                    <p className="text-xs text-slate-500">
+                  <div className="space-y-2 border-t border-line pt-3">
+                    <p className="text-xs font-semibold text-muted">
                       You can link another provider using the same verified
                       email. You&apos;ll be asked to confirm the merge.
                     </p>
@@ -412,8 +435,13 @@ function Profile({ userId }: { userId?: string }) {
                       <a
                         key={provider}
                         href={startUrl(provider)}
-                        className="block rounded-lg border border-slate-300 px-3 py-2 text-center text-sm font-medium text-slate-900"
+                        className="flex h-10 items-center justify-center gap-2 rounded-xl border-[1.5px] border-line-strong bg-white px-3 text-sm font-extrabold text-ink shadow-[0_2px_0_#EAE2D3] transition hover:bg-sand active:translate-y-0.5 active:shadow-none"
                       >
+                        {provider === 'google' ? (
+                          <GoogleIcon size={17} />
+                        ) : (
+                          <SlackIcon size={17} />
+                        )}
                         Link {PROVIDER_LABELS[provider]}
                       </a>
                     ))}
@@ -423,16 +451,16 @@ function Profile({ userId }: { userId?: string }) {
 
               <section
                 aria-labelledby="timezone-heading"
-                className="space-y-3 rounded-lg border border-slate-200 bg-white p-4"
+                className="space-y-3 rounded-[22px] border-[1.5px] border-line bg-white p-4 shadow-[0_2px_0_rgba(30,27,75,0.03)]"
               >
                 <div className="space-y-1">
                   <h2
                     id="timezone-heading"
-                    className="text-sm font-semibold text-slate-900"
+                    className="font-display text-[16px] font-semibold text-ink"
                   >
                     Timezone
                   </h2>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs font-semibold text-muted">
                     Weekly streaks and recaps use your local Monday–Sunday
                     calendar.
                   </p>
@@ -448,7 +476,7 @@ function Profile({ userId }: { userId?: string }) {
                     setTimezoneDraft(event.target.value)
                     setTimezoneSaved(false)
                   }}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                  className="w-full rounded-xl border-[1.5px] border-line-strong bg-[#FFFDF8] px-3 py-2.5 text-sm font-bold text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
                 >
                   {timezones.map((zone) => (
                     <option key={zone} value={zone}>
@@ -461,36 +489,43 @@ function Profile({ userId }: { userId?: string }) {
                     type="button"
                     disabled={savingTimezone || timezone === me.timezone}
                     onClick={() => void handleTimezoneSave()}
-                    className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50 disabled:opacity-50"
+                    className="rounded-xl border-[1.5px] border-line-strong bg-white px-3 py-1.5 text-sm font-extrabold text-ink shadow-[0_2px_0_#EAE2D3] transition enabled:hover:bg-sand disabled:opacity-50"
                   >
                     {savingTimezone ? 'Saving…' : 'Save timezone'}
                   </button>
                   {timezoneSaved ? (
-                    <span role="status" className="text-xs text-emerald-700">
+                    <span
+                      role="status"
+                      className="text-xs font-extrabold text-win-ink"
+                    >
                       Saved
                     </span>
                   ) : null}
                 </div>
                 {timezoneError ? (
-                  <p role="alert" className="text-sm text-red-600">
+                  <p role="alert" className="text-sm font-bold text-lose-ink">
                     {timezoneError}
                   </p>
                 ) : null}
               </section>
 
-              <section className="space-y-2 rounded-lg border border-slate-200 bg-white p-4">
-                <h2 className="text-sm font-semibold text-slate-900">
+              <section className="space-y-2 rounded-[22px] border-[1.5px] border-gold-border bg-[#FFF9EC] p-4">
+                <h2 className="flex items-center gap-2 font-display text-[16px] font-semibold text-ink">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-gold-soft text-gold-ink">
+                    <Icon name="calendar" size={16} />
+                  </span>
                   Last week
                 </h2>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs font-semibold text-muted">
                   Take another look at last week&apos;s results and awards.
                 </p>
                 <button
                   type="button"
                   onClick={openRecap}
-                  className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border-[1.5px] border-gold-border bg-white px-3 text-sm font-extrabold text-gold-ink shadow-[0_2px_0_rgba(30,27,75,0.06)] transition enabled:hover:bg-gold-soft"
                 >
                   Last week&apos;s recap
+                  <Icon name="chevronRight" size={14} />
                 </button>
               </section>
             </>
@@ -499,16 +534,16 @@ function Profile({ userId }: { userId?: string }) {
           <section
             id="achievements"
             aria-labelledby="achievements-heading"
-            className="space-y-3 rounded-lg border border-slate-200 bg-white p-4"
+            className="scroll-mt-4 space-y-3 rounded-[22px] border-[1.5px] border-line bg-white p-4 shadow-[0_2px_0_rgba(30,27,75,0.03)]"
           >
             <h2
               id="achievements-heading"
-              className="text-sm font-semibold text-slate-900"
+              className="font-display text-[16px] font-semibold text-ink"
             >
               Achievements
             </h2>
             {profile.achievements.length === 0 ? (
-              <p className="text-sm text-slate-500">
+              <p className="text-sm font-semibold text-muted">
                 No unlocked achievements yet.
               </p>
             ) : (
@@ -526,28 +561,32 @@ function Profile({ userId }: { userId?: string }) {
           {isSelf ? (
             <>
               <section
+                id="xp-recent"
                 aria-labelledby="xp-recent-heading"
-                className="space-y-2 rounded-lg border border-slate-200 bg-white p-4"
+                className="scroll-mt-4 space-y-2 rounded-[22px] border-[1.5px] border-brand-border bg-[#FCFBFF] p-4 shadow-[0_2px_0_rgba(30,27,75,0.03)]"
               >
                 <h2
                   id="xp-recent-heading"
-                  className="text-sm font-semibold text-slate-900"
+                  className="flex items-center gap-2 font-display text-[16px] font-semibold text-ink"
                 >
+                  <span className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-brand-soft text-brand-ink">
+                    <Icon name="bolt" size={16} />
+                  </span>
                   Recent XP
                 </h2>
                 {xp ? (
                   <>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs font-extrabold text-brand-ink">
                       Level {xp.level} · {xp.total} XP
                     </p>
                     <XPRecentList recent={xp.recent} />
                   </>
                 ) : xpError ? (
-                  <p role="alert" className="text-sm text-red-600">
+                  <p role="alert" className="text-sm font-bold text-lose-ink">
                     Could not load recent XP.
                   </p>
                 ) : (
-                  <p role="status" className="text-sm text-slate-500">
+                  <p role="status" className="text-sm font-semibold text-muted">
                     Loading XP…
                   </p>
                 )}
@@ -555,15 +594,15 @@ function Profile({ userId }: { userId?: string }) {
 
               <section
                 aria-labelledby="delete-account-heading"
-                className="space-y-3 rounded-lg border border-red-200 bg-white p-4"
+                className="space-y-3 rounded-[22px] border-[1.5px] border-lose-border bg-[#FFF8F8] p-4"
               >
                 <h2
                   id="delete-account-heading"
-                  className="text-sm font-semibold text-red-700"
+                  className="font-display text-[16px] font-semibold text-lose-ink"
                 >
                   Delete account
                 </h2>
-                <p className="text-xs text-slate-600">
+                <p className="text-xs font-semibold text-muted">
                   Deleting anonymizes your account: your name becomes
                   &quot;Deleted user&quot;, and your email, avatar, sign-in
                   identities and sessions are removed. Your match history is
@@ -575,7 +614,7 @@ function Profile({ userId }: { userId?: string }) {
                   <button
                     type="button"
                     onClick={() => setConfirmOpen(true)}
-                    className="rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-700 transition-colors enabled:hover:bg-red-50 disabled:opacity-50"
+                    className="rounded-xl border-[1.5px] border-lose-border bg-white px-4 py-2 text-sm font-extrabold text-lose-ink transition enabled:hover:bg-lose-pale disabled:opacity-50"
                   >
                     Delete account
                   </button>
@@ -584,7 +623,7 @@ function Profile({ userId }: { userId?: string }) {
                     <div className="space-y-1">
                       <label
                         htmlFor="delete-confirm"
-                        className="text-sm text-slate-700"
+                        className="text-xs font-extrabold text-ink"
                       >
                         Type DELETE to confirm.
                       </label>
@@ -594,12 +633,15 @@ function Profile({ userId }: { userId?: string }) {
                         value={confirmText}
                         onChange={(event) => setConfirmText(event.target.value)}
                         autoComplete="off"
-                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                        className="w-full rounded-xl border-[1.5px] border-line-strong bg-white px-3 py-2 text-sm font-bold text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
                       />
                     </div>
 
                     {deleteError ? (
-                      <p role="alert" className="text-sm text-red-600">
+                      <p
+                        role="alert"
+                        className="text-sm font-bold text-lose-ink"
+                      >
                         {deleteError}
                       </p>
                     ) : null}
@@ -609,7 +651,7 @@ function Profile({ userId }: { userId?: string }) {
                         type="button"
                         disabled={confirmText !== 'DELETE' || deleting}
                         onClick={() => void handleDelete()}
-                        className="flex-1 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition-colors enabled:hover:bg-red-700 disabled:opacity-50"
+                        className="flex-1 rounded-xl bg-lose px-4 py-2 text-sm font-extrabold text-white shadow-[0_2px_0_#9F1239] transition enabled:hover:bg-lose-ink disabled:opacity-50"
                       >
                         {deleting ? 'Deleting…' : 'Delete my account'}
                       </button>
@@ -621,7 +663,7 @@ function Profile({ userId }: { userId?: string }) {
                           setConfirmText('')
                           setDeleteError(null)
                         }}
-                        className="flex-1 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-900 transition-colors enabled:hover:bg-slate-50 disabled:opacity-50"
+                        className="flex-1 rounded-xl border-[1.5px] border-line-strong bg-white px-4 py-2 text-sm font-extrabold text-ink transition enabled:hover:bg-sand disabled:opacity-50"
                       >
                         Cancel
                       </button>
